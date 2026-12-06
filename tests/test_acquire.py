@@ -89,6 +89,7 @@ def tidaler(tmp_path):
             {
                 "download_base_path": str(base),
                 "format_track": "Tracks/{artist_name} - {track_title}{track_explicit} [{track_id}]",
+                "quality_audio": "HI_RES_LOSSLESS",
                 "skip_existing": True,
             }
         )
@@ -192,7 +193,27 @@ def test_settings_keep_the_download_path_verbatim(tidaler):
     assert s.download_base_path.name == "FLAC "
     assert s.tracks_dir == s.download_base_path / "Tracks"
     assert "{track_id}" in s.format_track
+    assert s.lossless
     assert s.token_state() == "present"
+
+
+def test_settings_default_to_tidalers_lossy_quality_when_unset(tmp_path):
+    config = tmp_path / "tidaler"
+    config.mkdir()
+    (config / "settings.json").write_text(
+        json.dumps({"download_base_path": "~/download", "format_track": "Tracks/{track_title}"})
+    )
+    s = TidalerSettings.load(config)
+    assert s.quality_audio == "HIGH"
+    assert not s.lossless
+
+
+def test_lossy_quality_refuses_to_download(ledger, source, target, tidaler, tmp_path):
+    seeded(ledger, short_source(source), target, n=1)
+    plan = download_plan(ledger, {"playlist1": "DJ"}, "US", tidaler.settings_, limit=50)
+    lossy = replace(tidaler.settings_, quality_audio="HIGH")
+    with pytest.raises(SyncError, match="quality_audio HI_RES_LOSSLESS"):
+        run_tidaler(plan, lossy, tidaler.bin, tmp_path / "logs", ps_output="")
 
 
 def test_gui_detection_uses_the_app_bundle_path():

@@ -14,6 +14,7 @@ import httpx
 
 from . import energy
 from .acquire import (
+    QUALITY_FIX,
     TidalerSettings,
     _ps_output,
     convert_downloads,
@@ -404,6 +405,10 @@ def main(argv: list[str] | None = None) -> int:
                 try:
                     settings = TidalerSettings.load()
                     tidaler_status["track_id_in_filenames"] = "{track_id}" in settings.format_track
+                    tidaler_status["quality_audio"] = settings.quality_audio
+                    tidaler_status["lossless"] = settings.lossless
+                    if not settings.lossless:
+                        tidaler_status["fix"] = QUALITY_FIX
                     tidaler_status["session"] = settings.token_state()
                     tidaler_status["tracks_dir"] = str(settings.tracks_dir)
                 except SyncError as exc:

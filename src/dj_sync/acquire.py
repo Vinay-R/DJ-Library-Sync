@@ -34,6 +34,12 @@ from .storage import atomic_text, private_dir, save_json
 from .tidal_sync import MAX_REPORT_AGE
 
 AUDIO_EXTS = {".flac", ".m4a", ".mp4"}
+# Tidaler quality_audio values that produce FLAC. "LOW" and "HIGH" are lossy AAC in MP4,
+# which the AIFF converter refuses.
+LOSSLESS_QUALITIES = {"LOSSLESS", "HI_RES_LOSSLESS"}
+QUALITY_FIX = (
+    "Run `.venv-tidaler/bin/tidaler cfg quality_audio HI_RES_LOSSLESS` (or LOSSLESS) and retry."
+)
 TIDAL_URL = re.compile(r"tidal\.com/(?:browse/)?track/(\d+)")
 # Only the interactive PKCE prompt counts; "You are logged in." is Tidaler's success line.
 LOGIN_MARKERS = ("paste 'ooops'", "login.tidal.com/authorize", "not logged in", "login_pkce")
@@ -55,6 +61,8 @@ class TidalerSettings:
     config_dir: Path
     download_base_path: Path
     format_track: str
+    # Tidaler's own default is "HIGH" (320 kbps AAC). Only FLAC can be converted to AIFF.
+    quality_audio: str = "HIGH"
 
     @staticmethod
     def default_config_dir() -> Path:
@@ -75,9 +83,14 @@ class TidalerSettings:
             raw = json.loads(path.read_text())
             base = str(raw["download_base_path"])  # verbatim: may end in a space
             template = str(raw["format_track"])
+            quality = str(raw.get("quality_audio") or "HIGH")
         except (ValueError, KeyError, TypeError) as exc:
             raise SyncError("Tidaler settings.json is unreadable or incomplete.") from exc
-        return cls(directory, Path(base).expanduser(), template)
+        return cls(directory, Path(base).expanduser(), template, quality)
+
+    @property
+    def lossless(self) -> bool:
+        return self.quality_audio.upper() in LOSSLESS_QUALITIES
 
     @property
     def tracks_dir(self) -> Path:
@@ -441,8 +454,14 @@ def run_tidaler(
         )
     if "{track_id}" not in settings.format_track:
         raise SyncError(
-            "Tidaler's format_track must contain {track_id} so filenames cannot "
-            "collide. Run tools/setup-tidaler.sh."
+            "Tidaler's format_track must contain {track_id} so filenames cannot collide. Run "
+            '`.venv-tidaler/bin/tidaler cfg format_track "Tracks/{artist_name} - '
+            '{track_title}{track_explicit} [{track_id}]"` and retry.'
+        )
+    if not settings.lossless:
+        raise SyncError(
+            f"Tidaler's quality_audio is {settings.quality_audio!r}, which downloads lossy AAC. "
+            f"Only FLAC can be converted to AIFF. {QUALITY_FIX}"
         )
     if not Path(tidaler_bin).is_file() or not os.access(tidaler_bin, os.X_OK):
         raise SyncError("Tidaler CLI not found. Run tools/setup-tidaler.sh.")

@@ -11,6 +11,18 @@ from dotenv import load_dotenv
 from .errors import SyncError
 
 DESTINATIONS = {"DJ": "Nu DJ Vibes", "Vibes": "Nu Vibes Vibes"}
+KEYS = {
+    "data_dir",
+    "country_code",
+    "tidal_auth",
+    "request_interval",
+    "playlists",
+    "music_dirs",
+    "tidaler_bin",
+    "aiff_dir",
+    "download_limit",
+    "ffmpeg_bin",
+}
 
 
 @dataclass(frozen=True)
@@ -33,44 +45,58 @@ class Config:
         load_dotenv(path.parent / ".env", override=False)
         try:
             raw: Any = yaml.safe_load(path.read_text()) or {}
-            if not isinstance(raw, dict):
-                raise ValueError
-            if set(raw) - {
-                "data_dir",
-                "country_code",
-                "tidal_auth",
-                "request_interval",
-                "playlists",
-                "music_dirs",
-                "tidaler_bin",
-                "aiff_dir",
-                "download_limit",
-                "ffmpeg_bin",
-            }:
-                raise ValueError
-            mappings = raw.get("playlists", {})
-            if not isinstance(mappings, dict) or any(
-                not isinstance(k, str)
-                or not re.fullmatch(r"[A-Za-z0-9]{22}", k)
-                or v not in DESTINATIONS
-                for k, v in mappings.items()
-            ):
-                raise ValueError
+        except yaml.YAMLError as exc:
+            raise SyncError(f"Invalid config: {path} is not valid YAML.") from exc
+        if not isinstance(raw, dict):
+            raise SyncError(f"Invalid config: {path} must be a YAML mapping of key: value lines.")
+        unknown = set(raw) - KEYS
+        if unknown:
+            raise SyncError(
+                f"Invalid config: unknown key(s) {sorted(unknown)}. Allowed keys: {sorted(KEYS)}."
+            )
+        mappings_raw = raw.get("playlists")
+        if mappings_raw is None:
+            mappings_raw = {}
+        if not isinstance(mappings_raw, dict):
+            raise SyncError(
+                "Invalid config: `playlists` must be a mapping of Spotify playlist ID (or "
+                "open.spotify.com link) to DJ or Vibes, e.g. `37i9dQZF1DXcBWIGoYBM5M: DJ`."
+            )
+        mappings: dict[str, str] = {}
+        for key, value in mappings_raw.items():
+            try:
+                pid = playlist_id(str(key))
+            except SyncError as exc:
+                raise SyncError(
+                    f"Invalid config: playlist key {str(key)!r} is not a Spotify playlist ID, "
+                    "URI or open.spotify.com link."
+                ) from exc
+            if value not in DESTINATIONS:
+                raise SyncError(
+                    f"Invalid config: playlist {pid} is mapped to {value!r}; use one of "
+                    f"{sorted(DESTINATIONS)}."
+                )
+            if pid in mappings:
+                raise SyncError(f"Invalid config: playlist {pid} is listed twice.")
+            mappings[pid] = value
+        try:
             country = raw.get("country_code", "US")
             if not isinstance(country, str) or not re.fullmatch(r"[A-Z]{2}", country):
-                raise ValueError
+                raise ValueError("country_code must be a two-letter code such as US or GB")
             mode = raw.get("tidal_auth", "client_credentials")
+            if mode not in {"client_credentials", "user"}:
+                raise ValueError("tidal_auth must be client_credentials or user")
             interval = float(raw.get("request_interval", 0.5))
-            if mode not in {"client_credentials", "user"} or not 0 <= interval <= 60:
-                raise ValueError
+            if not 0 <= interval <= 60:
+                raise ValueError("request_interval must be between 0 and 60 seconds")
             directory = path.parent / raw.get("data_dir", "data")
             dirs = raw.get("music_dirs", [])
             if not isinstance(dirs, list) or not all(isinstance(d, str) and d for d in dirs):
-                raise ValueError
+                raise ValueError("music_dirs must be a list of folder paths")
             music = tuple(Path(d).expanduser() for d in dirs)
             limit = int(raw.get("download_limit", 50))
             if not 1 <= limit <= 500:
-                raise ValueError
+                raise ValueError("download_limit must be between 1 and 500")
             tidaler_bin = raw.get("tidaler_bin", ".venv-tidaler/bin/tidaler")
             aiff_dir = raw.get("aiff_dir", "~/Music/Tidal-DL/AIFF")
             ffmpeg = raw.get("ffmpeg_bin") or (
@@ -79,23 +105,21 @@ class Config:
                 else "ffmpeg"
             )
             if not all(isinstance(v, str) and v for v in (tidaler_bin, aiff_dir, ffmpeg)):
-                raise ValueError
-            return cls(
-                directory,
-                country,
-                mode,
-                interval,
-                mappings,
-                music,
-                path.parent / Path(tidaler_bin).expanduser(),
-                Path(aiff_dir).expanduser(),
-                limit,
-                ffmpeg,
-            )
-        except (ValueError, TypeError, yaml.YAMLError) as exc:
-            raise SyncError(
-                "Invalid config: check keys, playlist IDs, groups, market and interval."
-            ) from exc
+                raise ValueError("tidaler_bin, aiff_dir and ffmpeg_bin must be non-empty paths")
+        except (ValueError, TypeError) as exc:
+            raise SyncError(f"Invalid config: {exc}.") from exc
+        return cls(
+            directory,
+            country,
+            mode,
+            interval,
+            mappings,
+            music,
+            path.parent / Path(tidaler_bin).expanduser(),
+            Path(aiff_dir).expanduser(),
+            limit,
+            ffmpeg,
+        )
 
 
 def credential(name: str) -> str:

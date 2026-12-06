@@ -10,7 +10,7 @@ It never deletes or rewrites audio you already have, never touches playlists out
 
 It runs locally on a Mac. Nothing is hosted.
 
-> **Setting this up with an AI coding agent?** Point it at [Setup guide for AI agents](#setup-guide-for-ai-agents) below. It's written for the agent.
+> **Setting this up with an AI coding agent?** Claude Code reads [CLAUDE.md](CLAUDE.md) on its own; other agents should be pointed at [Setup guide for AI agents](#setup-guide-for-ai-agents) below. Both are written for the agent.
 
 ---
 
@@ -19,10 +19,9 @@ It runs locally on a Mac. Nothing is hosted.
 | Need | Why |
 |---|---|
 | A Mac with Music.app | The tool drives Music.app through AppleScript. |
-| [Homebrew](https://brew.sh) with `python@3.13` and `ffmpeg` | Python 3.13 runs Tidaler; ffmpeg converts FLAC to AIFF. |
-| Python 3.11 or newer | Runs this tool. Tested on 3.14. |
-| Spotify Premium, plus your own Spotify developer app | Reads your playlists. Each person needs their **own** app (free; dev apps allow 5 users). |
-| A TIDAL subscription, plus your own TIDAL developer app | Catalog matching, the TIDAL mirrors, and lossless downloads. |
+| [Homebrew](https://brew.sh) with `python@3.13` and `ffmpeg` | One Python 3.13 runs both this tool and Tidaler; ffmpeg converts FLAC to AIFF. This tool itself accepts any Python 3.11+, but the `python3` that ships with macOS is 3.9 and will not work. |
+| **Spotify Premium** on the account that creates the developer app | Since February 2026 Spotify only issues Development Mode apps to Premium accounts. Each person needs their **own** app (free; 5 users per app). |
+| **A TIDAL subscription** plus your own TIDAL developer app | Catalog matching, the TIDAL mirrors, and lossless downloads. The developer app must allow user login (Authorization Code flow) with the `playlists.write` scope. |
 | Tidaler 0.1.8 | Does the actual downloading, using your TIDAL login. |
 
 Downloading uses your own TIDAL subscription through Tidaler. Make sure that fits TIDAL's terms where you live; that is on you, not on this tool.
@@ -43,11 +42,12 @@ These names are fixed in `src/dj_sync/config.py` (`DESTINATIONS`). Change them t
 ## Quick start (for people)
 
 ```sh
+brew install python@3.13 ffmpeg
 git clone <this repo> && cd DJ-Library-Sync
-python3 -m venv .venv && .venv/bin/python -m pip install -e '.[dev]'
+python3.13 -m venv .venv && .venv/bin/python -m pip install -e '.[dev]'
 cp .env.example .env && chmod 600 .env          # then fill in your API keys
 cp config.example.yaml config.yaml              # then map your playlists
-sh tools/setup-tidaler.sh                       # installs the Tidaler CLI
+sh tools/setup-tidaler.sh                       # installs the Tidaler CLI and prints the two settings to apply
 .venv/bin/dj-sync doctor
 ```
 
@@ -74,23 +74,33 @@ You are helping a person install DJ Library Sync on their own Mac. Their library
 5. **The person decides which playlists map to `DJ` and which to `Vibes`.** Spotify's API doesn't expose playlist folders, so don't guess from names. Ask them.
 6. **Let the person do every browser login themselves.** That covers Spotify consent, TIDAL consent and `tidaler login`. You start the command; they click through.
 
+### Before you start: what the person must have
+
+Say this to the person before running anything, so nobody discovers it at step 3:
+
+- A Mac with Music.app, Homebrew, and the two Music.app folders described above.
+- **Spotify Premium** on the account that will create the developer app. Free accounts cannot create Development Mode apps any more.
+- **A paid TIDAL subscription.** Downloads come from their own account.
+- About 20 minutes for two developer portals, three browser logins and one macOS permission prompt. You cannot do any of those for them; you run the commands and they click.
+
 ### Steps
 
 Run commands from the repo root. Each step ends with how to check it worked.
 
 **1. Install.**
 ```sh
-python3 -m venv .venv && .venv/bin/python -m pip install -e '.[dev]'
+brew install python@3.13 ffmpeg       # skip if present
+python3.13 -m venv .venv && .venv/bin/python -m pip install -e '.[dev]'
 .venv/bin/pytest -q
 ```
-Check: all tests pass. They're offline and touch no real accounts.
+Check: all tests pass. They're offline and touch no real accounts. If `python3.13` is not found, Homebrew isn't on PATH yet; use `$(brew --prefix)/bin/python3.13`. Don't use bare `python3`: on a Mac that is Apple's 3.9 and pip will refuse the install.
 
-**2. Spotify app.** Have the person create an app at <https://developer.spotify.com/dashboard>:
+**2. Spotify app.** First confirm their Spotify account is Premium. Then have the person create an app at <https://developer.spotify.com/dashboard>:
 - Choose the Web API.
 - Add the redirect URI `http://127.0.0.1:8765/callback`. It must be exactly this; `localhost` won't work.
 - Paste the Client ID into `SPOTIFY_CLIENT_ID` in `.env`. No client secret is needed.
 
-Then run `.venv/bin/dj-sync auth spotify` and let them approve in the browser within three minutes.
+Then run `.venv/bin/dj-sync auth spotify` and let them approve in the browser within three minutes. They must log in with the same account that owns the app (a Development Mode app serves at most 5 users, and the owner is one).
 Check: the command says authentication succeeded.
 
 **3. TIDAL app.** Have them create an app at <https://developer.tidal.com/>:
@@ -103,14 +113,24 @@ Then run:
 .venv/bin/dj-sync auth tidal            # catalog access (app credentials)
 .venv/bin/dj-sync auth tidal --write    # the person approves playlist writes in the browser
 ```
-Check: both succeed. If the portal refuses a scope or the loopback redirect, stop and tell the person. Don't try workarounds with private tokens.
+Check: both succeed. The second command needs the TIDAL app to allow the user-login (Authorization Code / PKCE) flow. If the portal offers no place to add a redirect URI or the `playlists.write` scope, or the browser login ends in a TIDAL error page (reports mention "error 1002"), stop and tell the person: their app isn't enabled for user login. This tool has no device-code fallback yet. Don't try workarounds with private tokens or cookies. The TIDAL mirrors need this; downloads and Music.app placement do not, so the rest of the setup can continue without step 5.
 
 **4. Map playlists.**
-1. Run `.venv/bin/dj-sync playlists`. It writes `data/playlist-mapping-worksheet.yaml` listing their Spotify playlists.
-2. Ask the person which ones are `DJ` and which are `Vibes`, and copy those IDs into `config.yaml` under `playlists:`.
+
+The code needs nothing special about how their Spotify is organised. Every playlist they list in `config.yaml` gets a TIDAL mirror and a Music.app playlist; the group only decides where:
+
+| Group | TIDAL mirror | Music.app folder |
+|---|---|---|
+| `DJ` | `DJ / <name>` | `Nu DJ Vibes` |
+| `Vibes` | `Vibes / <name>` | `Nu Vibes Vibes` |
+
+Nothing else differs between the two. The original author kept DJ sets and listening playlists apart; if the person has no such split, map everything they want on their USB sticks as `DJ`.
+
+1. Run `.venv/bin/dj-sync playlists`. It writes `data/playlist-mapping-worksheet.yaml` listing their Spotify playlists, with the ones this app can read separated from the ones it can't.
+2. Explain the table above, then ask which playlists to include and which group each gets. Copy those lines into `config.yaml` under `playlists:`. Keys may be bare 22-character IDs, `spotify:playlist:` URIs or `open.spotify.com/playlist/...` links; the tool normalises them.
 3. Set `music_dirs` to their Music media folder. It's usually `~/Music/Music/Media.localized/Music`; check Music → Settings → Files for the real location.
 
-Note that a Spotify developer app can only read playlists the person **owns or collaborates on**; others return 403.
+**Ownership matters.** A Development Mode app can only read playlists the person **owns or collaborates on**. Playlists made by Spotify, by a friend, or merely followed return 403. The worksheet marks these "Not readable". If a DJ set lives in one, the person copies it into a playlist of their own first.
 Check: `.venv/bin/dj-sync sync --mapped` completes and prints match counts. It is read-only.
 
 **5. TIDAL mirrors.**
@@ -121,18 +141,21 @@ Check: `.venv/bin/dj-sync sync --mapped` completes and prints match counts. It i
 Check: a repeat `--apply` makes 0 writes.
 
 **6. Tidaler.**
-1. Run `sh tools/setup-tidaler.sh`. If Homebrew's Python 3.13 lives elsewhere, set `TIDALER_PYTHON`.
-2. The person runs `.venv-tidaler/bin/tidaler login` themselves.
-3. Then, once:
+1. Run `sh tools/setup-tidaler.sh`. It finds Homebrew's Python 3.13 on Apple Silicon or Intel; set `TIDALER_PYTHON` only if it can't.
+2. The person runs `.venv-tidaler/bin/tidaler login` themselves. This is not a normal browser login: Tidaler prints a TIDAL URL, the person opens it, approves, lands on a TIDAL page that may look like an error, and pastes that page's full URL back into the terminal. Tell them that in advance.
+3. Then set the two Tidaler settings this tool depends on, once:
 ```sh
+.venv-tidaler/bin/tidaler cfg quality_audio HI_RES_LOSSLESS
 .venv-tidaler/bin/tidaler cfg format_track "Tracks/{artist_name} - {track_title}{track_explicit} [{track_id}]"
 ```
-The tool identifies downloaded files by the TIDAL ID in that filename.
+Tidaler's default quality is `HIGH`, which is 320 kbps AAC. The converter only accepts FLAC, so without the first line every download fails to convert (`LOSSLESS` also works, at CD quality). The second line puts the TIDAL ID in each filename, which is how the tool identifies what it downloaded.
+
+Tidaler's `download_base_path` (default `~/download`) can stay wherever it is; the tool reads it from Tidaler's settings. It is unrelated to `aiff_dir`, which is where this tool writes the converted AIFFs.
 
 4. In `config.yaml`, set `tidaler_bin: .venv-tidaler/bin/tidaler` and `ffmpeg_bin` (`which ffmpeg`).
-5. The Tidaler GUI app must be **closed** whenever this tool downloads.
+5. If the person also has the Tidaler GUI app installed, it must be **closed** whenever this tool downloads; they share one login token.
 
-Check: `.venv/bin/dj-sync doctor` shows Tidaler installed, `track_id_in_filenames: true`, a session present, and an ffmpeg path.
+Check: `.venv/bin/dj-sync doctor` shows Tidaler installed, `track_id_in_filenames: true`, `lossless: true`, a session present, and an ffmpeg path. `download --apply` refuses to start if either Tidaler setting is wrong.
 
 **7. What's already on disk.**
 ```sh
@@ -168,6 +191,11 @@ Re-run it if more than 50 tracks were missing. A new Spotify playlist needs a `D
 
 | Symptom | Fix |
 |---|---|
+| Spotify dashboard won't create an app, or says Premium is required | The account isn't Spotify Premium. Development Mode apps need one since February 2026. |
+| TIDAL browser login ends on an error page; "error 1002" | The TIDAL developer app isn't enabled for user login (Authorization Code flow). Check the portal for redirect URI and scopes; if there's no such option, the person asks TIDAL. Skip step 5 until then. |
+| "Tidaler's quality_audio is 'HIGH'" / `lossless: false` in doctor | `.venv-tidaler/bin/tidaler cfg quality_audio HI_RES_LOSSLESS` |
+| "Tidaler's format_track must contain {track_id}" | Run the `cfg format_track` line from step 6. |
+| "Invalid config: …" | The message names the key or playlist. Playlist keys may be IDs, URIs or open.spotify.com links; values must be `DJ` or `Vibes`. |
 | "Tidaler's GUI app is running" | Quit the Tidaler app, then re-run. |
 | "macOS blocked Automation access to Music" | System Settings → Privacy & Security → Automation: allow the terminal app to control Music. |
 | "Music.app is not running" | Open Music.app. |

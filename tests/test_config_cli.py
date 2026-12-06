@@ -38,6 +38,53 @@ def test_unsafe_or_invalid_configuration_rejected(tmp_path, content):
         Config.load(path)
 
 
+def test_playlist_keys_accept_links_and_uris(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "playlists:\n"
+        f"  https://open.spotify.com/playlist/{'a' * 22}?si=xyz: DJ\n"
+        f"  spotify:playlist:{'b' * 22}: Vibes\n"
+    )
+    assert Config.load(path).playlists == {"a" * 22: "DJ", "b" * 22: "Vibes"}
+
+
+@pytest.mark.parametrize(
+    ("content", "hint"),
+    [
+        ("dry_run: false", "unknown key"),
+        ("playlists:\n  not-an-id: DJ", "not a Spotify playlist ID"),
+        ("playlists:\n  aaaaaaaaaaaaaaaaaaaaaa: Sets", "use one of"),
+        (f"playlists:\n  {'a' * 22}: DJ\n  spotify:playlist:{'a' * 22}: Vibes", "twice"),
+        ("country_code: usa", "country_code"),
+        ("download_limit: 0", "download_limit"),
+    ],
+)
+def test_config_errors_name_the_offending_setting(tmp_path, content, hint):
+    path = tmp_path / "config.yaml"
+    path.write_text(content)
+    with pytest.raises(SyncError, match=hint):
+        Config.load(path)
+
+
+def test_doctor_reports_tidaler_quality(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    (tmp_path / "xdg" / "tidaler").mkdir(parents=True)
+    (tmp_path / "xdg" / "tidaler" / "settings.json").write_text(
+        json.dumps({"download_base_path": "~/download", "format_track": "Tracks/{track_title}"})
+    )
+    binary = tmp_path / "tidaler"
+    binary.write_text("#!/bin/sh\necho 0.1.8\n")
+    binary.chmod(0o755)
+    path = tmp_path / "config.yaml"
+    path.write_text(f"playlists: {{}}\ntidaler_bin: {binary}\n")
+    main(["--config", str(path), "doctor"])
+    result = json.loads(capsys.readouterr().out)
+    assert result["tidaler"]["quality_audio"] == "HIGH"
+    assert result["tidaler"]["lossless"] is False
+    assert result["tidaler"]["track_id_in_filenames"] is False
+    assert "quality_audio HI_RES_LOSSLESS" in result["tidaler"]["fix"]
+
+
 def test_no_apply_command():
     with pytest.raises(SystemExit):
         parser().parse_args(["sync", "--playlist", "a" * 22, "--apply"])

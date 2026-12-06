@@ -126,7 +126,9 @@ exceptions stop the run and skip later stages.
 `playlists` (48 Spotify ID → `DJ`/`Vibes`), `music_dirs` (`~/Music/Music/iTunes`),
 `tidaler_bin`, `aiff_dir` (`~/Music/Tidal-DL/AIFF`), `download_limit` (50), `ffmpeg_bin`.
 Tidaler's own settings: download path `~/Music/Tidal-DL/FLAC ` (trailing space,
-read verbatim), `format_track` ends in `[{track_id}]`, HI_RES_LOSSLESS, `extract_flac`.
+read verbatim), `format_track` ends in `[{track_id}]`, `quality_audio` HI_RES_LOSSLESS (the
+tool reads it, `doctor` reports it, and `download --apply` refuses lossy values because only
+FLAC converts to AIFF), `extract_flac`.
 
 ## Run & verify
 
