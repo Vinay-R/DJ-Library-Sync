@@ -65,6 +65,13 @@ They are a DJ, not a developer. Every message you send them follows these rules:
    `~/Music/Tidal-DL/FLAC` and `~/Music/Tidal-DL/AIFF`; never leave Tidaler on its `~/download`
    default. rekordbox-only people point rekordbox at `aiff_dir`. `doctor` → `paths` shows
    whether each folder exists.
+10. Ask the file format (briefing question 6) and set `output_format`: `aiff` (default),
+    `wav`, `alac` or `flac`. FLAC only for rekordbox-only people; Music.app can't import it.
+11. Ask whether to delete the FLAC downloads after converting (question 7). Default is keep.
+    Set `delete_originals: true` only on an explicit yes, after saying it can't be undone.
+12. After every download or `run`, relay the `tell_the_person` lines from the output word for
+    word: how many songs are ready, how many aren't, and each missing song with its reason.
+    Don't paraphrase, don't paste the JSON around them. `dj-sync songs` reprints them.
 
 ## Things that look like bugs and aren't
 

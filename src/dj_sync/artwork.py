@@ -126,6 +126,11 @@ def repair_artwork(
         if not path.is_file():
             result["skipped"].append({"name": name, "reason": "file missing"})
             continue
+        if path.suffix.lower() not in (".aiff", ".aif"):
+            result["skipped"].append(
+                {"name": name, "reason": "not an AIFF; covers already embedded"}
+            )
+            continue
         if tidal_id(path) not in str(tidal_ids).split(","):
             # Not provably one of the tool's own downloads: never touch it.
             result["skipped"].append({"name": name, "reason": "not the tool's download"})

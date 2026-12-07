@@ -35,6 +35,7 @@ from .logging_setup import configure_logging
 from .music_app import MusicApp, build_report, confirmed_folders, index_music
 from .music_apply import apply_music
 from .orchestrate import exit_code, run_stages, select_stages, write_run_report
+from .outcomes import build_outcomes, summary_lines, write_outcomes
 from .pipeline import run_mapped, run_playlist
 from .rekordbox import write_rekordbox_xml
 from .reports import (
@@ -60,6 +61,10 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--config", type=Path, default=Path("config.yaml"))
     sub = root.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="Check local settings without network calls or secret output")
+    sub.add_parser(
+        "songs",
+        help="Per-song status: how many are ready, which aren't and why (reads the ledger only)",
+    )
     auth = sub.add_parser(
         "auth", help="Authorize API access; read-only unless --write is specified"
     )
@@ -220,6 +225,25 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
+def convert(ledger: Ledger, config: Config, settings: TidalerSettings) -> dict[str, Any]:
+    return convert_downloads(
+        ledger,
+        config.aiff_dir,
+        config.ffmpeg_bin,
+        output_format=config.output_format,
+        delete_originals=config.delete_originals,
+        tracks_dir=settings.tracks_dir,
+    )
+
+
+def refuse_flac_for_music(config: Config) -> None:
+    if config.output_format == "flac":
+        raise SyncError(
+            "Music.app can't import FLAC. Set output_format to aiff, wav or alac in "
+            "config.yaml, or use `run --no-music --rekordbox-xml` if you DJ from rekordbox."
+        )
+
+
 def music_folders_confirmed(ledger_path: Path) -> bool:
     """Read-only peek for `doctor`: never creates the ledger."""
     if not ledger_path.is_file():
@@ -316,7 +340,7 @@ def run_pipeline(
             }
         run = run_tidaler(plan, settings, config.tidaler_bin, config.data_dir / "logs")
         verified = verify_downloads(ledger, plan, settings, run)
-        converted = convert_downloads(ledger, config.aiff_dir, config.ffmpeg_bin)
+        converted = convert(ledger, config, settings)
         write_download_report(reports, plan, verified, converted)
         issues = [
             f"{verified[k]} {k}"
@@ -341,6 +365,7 @@ def run_pipeline(
         return {"totals": report["totals"]}
 
     def stage_music_apply() -> dict[str, Any]:
+        refuse_flac_for_music(config)
         outcome = apply_music(
             ledger,
             MusicApp(),
@@ -385,11 +410,16 @@ def run_pipeline(
     }
     results = run_stages(select_stages(stages, no_music=args.no_music))
     path = write_run_report(reports, results, flags)
+    songs = build_outcomes(ledger, config.playlists)
+    songs_path = write_outcomes(reports, songs)
     print(
         json.dumps(
             {
                 "stages": {r.name: r.status for r in results},
                 "errors": {r.name: r.error for r in results if r.status == "hard"},
+                "songs": {**songs["counts"], "total": songs["total"]},
+                "tell_the_person": summary_lines(songs),
+                "songs_report": str(songs_path.resolve()),
                 "report": str(path.resolve()),
                 "exit_code": exit_code(results),
             },
@@ -557,7 +587,7 @@ def main(argv: list[str] | None = None) -> int:
                 ledger = Ledger(config.data_dir / "ledger.sqlite3")
                 try:
                     if args.command == "convert":
-                        converted = convert_downloads(ledger, config.aiff_dir, config.ffmpeg_bin)
+                        converted = convert(ledger, config, TidalerSettings.load())
                         print(json.dumps(converted, indent=2, ensure_ascii=False))
                         return 0 if not converted["failed"] else 2
                     settings = TidalerSettings.load()
@@ -599,7 +629,7 @@ def main(argv: list[str] | None = None) -> int:
                         return 0
                     run = run_tidaler(plan, settings, config.tidaler_bin, config.data_dir / "logs")
                     verified = verify_downloads(ledger, plan, settings, run)
-                    converted = convert_downloads(ledger, config.aiff_dir, config.ffmpeg_bin)
+                    converted = convert(ledger, config, settings)
                     path = write_download_report(
                         config.data_dir / "reports", plan, verified, converted
                     )
@@ -614,6 +644,9 @@ def main(argv: list[str] | None = None) -> int:
                         "timed_out": verified["timed_out"],
                         "converted": converted["converted"],
                         "convert_failed": converted["failed"],
+                        "output_format": converted["output_format"],
+                        "originals_deleted": converted["originals_deleted"],
+                        "tell_the_person": summary_lines(build_outcomes(ledger, config.playlists)),
                         "log_file": run.get("log_file"),
                         "report": str(path.resolve()),
                     }
@@ -650,6 +683,7 @@ def main(argv: list[str] | None = None) -> int:
                         print(json.dumps(outcome, indent=2, ensure_ascii=False))
                         return 0
                     if args.music_command == "apply":
+                        refuse_flac_for_music(config)
                         outcome = apply_music(
                             ledger,
                             MusicApp(),
@@ -736,6 +770,27 @@ def main(argv: list[str] | None = None) -> int:
                             "file": str(path.resolve()),
                         }
                     print(json.dumps(outcome, indent=2, ensure_ascii=False))
+                    return 0
+                finally:
+                    ledger.close()
+        if args.command == "songs":
+            with process_lock(config.data_dir):
+                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                try:
+                    songs = build_outcomes(ledger, config.playlists)
+                    path = write_outcomes(config.data_dir / "reports", songs)
+                    print(
+                        json.dumps(
+                            {
+                                **songs["counts"],
+                                "total": songs["total"],
+                                "tell_the_person": summary_lines(songs),
+                                "report": str(path.resolve()),
+                            },
+                            indent=2,
+                            ensure_ascii=False,
+                        )
+                    )
                     return 0
                 finally:
                     ledger.close()

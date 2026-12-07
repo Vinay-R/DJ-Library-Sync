@@ -582,3 +582,111 @@ def test_aiff_cover_uses_latin1_empty_description(tmp_path, make_aiff):
     raw = aiff_path.read_bytes()
     frame = raw[raw.find(b"APIC") + 10 :]
     assert frame[:1] == b"\x00" and b"\xff\xfe" not in frame[:16]
+
+
+# ---------- output formats and deleting originals ----------
+
+
+def _downloaded(ledger, source, target, tidaler, tmp_path, n=1, **overrides):
+    items = seeded(ledger, short_source(source), target, n=n)
+    tidaler.behave(produce=produce(items, **overrides))
+    plan = download_plan(ledger, {"playlist1": "DJ"}, "US", tidaler.settings_, limit=50)
+    run = run_tidaler(plan, tidaler.settings_, tidaler.bin, tmp_path / "logs", ps_output="")
+    verify_downloads(ledger, plan, tidaler.settings_, run, quiet_seconds=0)
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(
+    ("fmt", "suffix", "reader"),
+    [
+        ("aiff", ".aiff", "AIFF"),
+        ("wav", ".wav", "WAVE"),
+        ("alac", ".m4a", "MP4"),
+        ("flac", ".flac", "FLAC"),
+    ],
+)
+def test_every_output_format_converts_tags_and_verifies(
+    ledger, source, target, tidaler, tmp_path, fmt, suffix, reader
+):
+    _downloaded(
+        ledger,
+        source,
+        target,
+        tidaler,
+        tmp_path,
+        n=2,
+        **{"92": {"fixture": str(FIXTURES / "tone24_96k.flac")}},
+    )
+    out = tmp_path / "Out"
+    result = convert_downloads(ledger, out, FFMPEG, output_format=fmt)
+    assert result["converted"] == 2 and result["failed"] == 0, result["failures"]
+    assert result["output_format"] == fmt
+    paths = [
+        Path(r[0])
+        for r in ledger.connection.execute("SELECT aiff_path FROM downloads ORDER BY tidal_id")
+    ]
+    assert all(p.suffix == suffix and p.parent == out for p in paths)
+    import mutagen
+
+    hi = mutagen.File(paths[1])
+    assert type(hi).__name__ == reader
+    assert hi.info.sample_rate == 48000
+    from dj_sync.acquire import _probe
+
+    probe = _probe(paths[0])
+    assert probe["tidal_id"] == "91" and probe["isrc"]
+    back = read_file(paths[0], out)
+    assert back.title.startswith("Song") and back.artists
+    # originals kept by default
+    assert all(
+        Path(r[0]).is_file() for r in ledger.connection.execute("SELECT flac_path FROM downloads")
+    )
+
+
+@needs_ffmpeg
+def test_delete_originals_removes_only_verified_tool_downloads(
+    ledger, source, target, tidaler, tmp_path
+):
+    _downloaded(ledger, source, target, tidaler, tmp_path, n=2)
+    flacs = [Path(r[0]) for r in ledger.connection.execute("SELECT flac_path FROM downloads")]
+    # Make the second one look like a file the person put there themselves.
+    ledger.connection.execute(
+        "UPDATE downloads SET origin='preexisting' WHERE flac_path=?", (str(flacs[1]),)
+    )
+    ledger.connection.commit()
+    result = convert_downloads(
+        ledger,
+        tmp_path / "AIFF",
+        FFMPEG,
+        delete_originals=True,
+        tracks_dir=tidaler.tracks_dir,
+    )
+    assert result["converted"] == 2 and result["originals_deleted"] == 1
+    assert not flacs[0].exists() and flacs[1].exists()
+    rows = dict(ledger.connection.execute("SELECT origin, flac_path FROM downloads"))
+    assert rows["tool"] is None and rows["preexisting"] == str(flacs[1])
+
+
+@needs_ffmpeg
+def test_failed_conversion_never_deletes_the_original(
+    ledger, source, target, tidaler, tmp_path, monkeypatch
+):
+    _downloaded(ledger, source, target, tidaler, tmp_path, n=1)
+    import dj_sync.acquire as acquire
+
+    monkeypatch.setattr(acquire, "_bits_per_sample", lambda path: 12)
+    flac = Path(ledger.connection.execute("SELECT flac_path FROM downloads").fetchone()[0])
+    result = convert_downloads(
+        ledger, tmp_path / "AIFF", FFMPEG, delete_originals=True, tracks_dir=tidaler.tracks_dir
+    )
+    assert result["failed"] == 1 and result["originals_deleted"] == 0 and flac.is_file()
+
+
+def test_files_outside_tidalers_folder_are_never_deletable(tmp_path):
+    from dj_sync.acquire import _deletable
+
+    tracks = tmp_path / "Tracks"
+    (tracks / "imported").mkdir(parents=True)
+    assert _deletable(tracks / "a.flac", tracks)
+    assert not _deletable(tracks / "imported" / "a.flac", tracks)
+    assert not _deletable(tmp_path / "Music" / "a.flac", tracks)

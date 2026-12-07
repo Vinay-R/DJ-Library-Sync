@@ -11,6 +11,9 @@ from dotenv import load_dotenv
 from .errors import SyncError
 
 DESTINATIONS = {"DJ": "Nu DJ Vibes", "Vibes": "Nu Vibes Vibes"}
+# What downloads are converted to. Music.app cannot import FLAC; rekordbox and CDJs from the
+# NXS2 generation on play all four.
+OUTPUT_FORMATS = {"aiff": ".aiff", "wav": ".wav", "alac": ".m4a", "flac": ".flac"}
 KEYS = {
     "data_dir",
     "country_code",
@@ -23,6 +26,8 @@ KEYS = {
     "download_limit",
     "ffmpeg_bin",
     "rekordbox_xml",
+    "output_format",
+    "delete_originals",
 }
 
 
@@ -39,6 +44,8 @@ class Config:
     download_limit: int = 50
     ffmpeg_bin: str = "ffmpeg"
     rekordbox_xml: Path = Path("data/rekordbox/rekordbox.xml")
+    output_format: str = "aiff"
+    delete_originals: bool = False
 
     @classmethod
     def load(cls, path: Path) -> "Config":
@@ -115,6 +122,15 @@ class Config:
                 rekordbox_path = path.parent / Path(rekordbox).expanduser()
             else:
                 raise ValueError("rekordbox_xml must be a path ending in .xml")
+            output_format = str(raw.get("output_format", "aiff")).lower()
+            if output_format not in OUTPUT_FORMATS:
+                raise ValueError(
+                    f"output_format must be one of {', '.join(OUTPUT_FORMATS)} "
+                    f"(got {output_format!r})"
+                )
+            delete_originals = raw.get("delete_originals", False)
+            if not isinstance(delete_originals, bool):
+                raise ValueError("delete_originals must be true or false")
         except (ValueError, TypeError) as exc:
             raise SyncError(f"Invalid config: {exc}.") from exc
         return cls(
@@ -129,6 +145,8 @@ class Config:
             limit,
             ffmpeg,
             rekordbox_path,
+            output_format,
+            delete_originals,
         )
 
 

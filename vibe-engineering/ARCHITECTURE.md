@@ -11,7 +11,7 @@
 ## Invariants (violations are bugs)
 
 - **INV-1 (dry run by default):** every write needs `--apply`; `run` gates each surface with its own flag (`--apply-tidal`, `--apply-download`, `--apply-music`, `--archive-imported`) — `cli.py`.
-- **INV-2 (library audio is read-only):** existing audio is never deleted, overwritten, retagged or moved; scanners open files read-only — `local_library.read_file`, `acquire._probe`. Only tool-downloaded staging files move, after a verified copy-import — `music_apply._archive`. One exception, user-approved 2026-10-20: the cover frame of a library file whose TIDAL URL tag names one of the tool's own downloads may be rewritten, with the audio chunk checksummed before and after — `artwork.fix_file_cover`.
+- **INV-2 (library audio is read-only):** existing audio is never deleted, overwritten, retagged or moved; scanners open files read-only — `local_library.read_file`, `acquire._probe`. Only tool-downloaded staging files move, after a verified copy-import — `music_apply._archive`. Second exception, user-approved 2026-12-07 and off by default: with `delete_originals: true`, a FLAC the tool itself downloaded (origin `tool`, directly in Tidaler's tracks folder) is deleted after its converted copy passed readback — `acquire.convert_downloads`, `acquire._deletable`. One exception, user-approved 2026-10-20: the cover frame of a library file whose TIDAL URL tag names one of the tool's own downloads may be rewritten, with the audio chunk checksummed before and after — `artwork.fix_file_cover`.
 - **INV-3 (managed folders only):** Music.app writes happen only under the confirmed `Nu DJ Vibes` / `Nu Vibes Vibes` persistent IDs, checked live before each write — `music_apply._guard`, `music_folders`.
 - **INV-4 (additive only):** no code path removes TIDAL or Music.app playlist entries, playlists or library tracks; drift is reported for the user — `tidal_sync`, `music_apply`.
 - **INV-5 (success = readback):** a write counts only after reading the result back (TIDAL membership, Music.app membership, download tags + length, AIFF tags) — `tidal_sync`, `music_apply`, `acquire.verify_downloads`, `acquire._convert_one`.
@@ -59,6 +59,7 @@
 | `pipeline.py`, `planner.py` | Per-playlist and mapped runs, checkpoints, manual decisions, TIDAL plans |
 | `tidal_test_playlist.py`, `tidal_sync.py` | Guarded TIDAL writer API; one test playlist; 48 mirror playlists |
 | `review.py` | Review export/import (`match`, `no_match`, `local`, `skip`, `clear`) |
+| `outcomes.py` | Per-song status (ready / in progress / can't download) with a plain-English reason; `tell_the_person` summary lines; `songs-*.md` report |
 | `rekordbox.py` | rekordbox XML export: mapped playlists → `DJ_PLAYLISTS` tree pointing at files on disk (Music.app copy, then converted AIFF, then scanned file); writes one file, reads rekordbox nothing |
 | `local_library.py` | Read-only tag scan of `music_dirs`; Spotify → local file matching |
 | `music_app.py` | Read-only Music.app index, folder resolution, reconciliation report, scripts |

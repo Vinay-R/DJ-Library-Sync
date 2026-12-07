@@ -3,7 +3,7 @@
 Curate your music in Spotify only, and let this tool keep the rest in step:
 
 - **TIDAL:** every Spotify playlist you map gets an unlisted mirror on TIDAL ("DJ / name" or "Vibes / name").
-- **Your files:** tracks you don't already own are downloaded with [Tidaler](https://pypi.org/project/tidaler/) from your own TIDAL subscription, then converted to AIFF (max 24-bit / 48 kHz) with tags and cover art.
+- **Your files:** tracks you don't already own are downloaded with [Tidaler](https://pypi.org/project/tidaler/) from your own TIDAL subscription, then converted to the format you pick (AIFF by default; WAV, ALAC or FLAC also work; max 24-bit / 48 kHz) with tags and cover art.
 - **Music.app:** each mapped playlist is mirrored into one of two playlist folders, so rekordbox and your USB sticks pick it up from there.
 - **rekordbox directly:** if you don't use Music.app, the same playlists are written to a rekordbox XML that rekordbox imports from its Preferences, one playlist per mapped Spotify playlist, pointing at the files on disk.
 
@@ -88,6 +88,8 @@ Send the person this, word for word, before running anything. Then wait for thei
 > 3. **Where do you build the playlists you DJ from: Music.app, or rekordbox?**
 > 4. **Already have Tidaler installed?** (I'll check too.)
 > 5. **Folders:** where is your music now, and where should new tracks go? (Default for new: `~/Music/Tidal-DL`)
+> 6. **File format:** AIFF (default, works everywhere), WAV, ALAC, or FLAC (rekordbox only)?
+> 7. **Keep the FLAC downloads after converting?** Default: keep. Deleting saves space; they can't be recovered.
 >
 > **You'll do** two developer-portal signups, three browser logins, one macOS "allow" prompt. About 20 minutes.
 > **I'll do** everything in the terminal. Every change is a preview first, nothing is deleted, ever.
@@ -186,7 +188,16 @@ Two folders receive new music, from briefing question 5. Both default under `~/M
 | FLAC originals | `.venv-tidaler/bin/tidaler cfg download_base_path ~/Music/Tidal-DL/FLAC` | What Tidaler downloads. Tidaler's own default is `~/download`, which litters their home folder. |
 | AIFFs | `aiff_dir: ~/Music/Tidal-DL/AIFF` in `config.yaml` | What this tool makes for DJing. Music.app people: a staging area, Music.app copies each import into its own library. rekordbox people: the permanent home; point rekordbox's collection at it. |
 
-The tool never deletes audio, so both copies stay. After imports the FLAC and AIFF originals are moved into `imported/` subfolders by `--archive-imported` (Music.app people only); the person can clear those out themselves when they want the disk back.
+Set the answers to briefing questions 6 and 7 in `config.yaml`:
+
+| Format (`output_format`) | Pick it when | Notes |
+|---|---|---|
+| `aiff` (default) | Unsure, or Music.app | Tags and covers work in Music.app, rekordbox, CDJs. |
+| `wav` | Their crew or older gear insists | Tags are less reliably shown by some DJ software. |
+| `alac` | They want smaller lossless files in Music.app | `.m4a`. Older CDJs may not play it; check their gear. |
+| `flac` | rekordbox only, smallest lossless | Music.app can't import FLAC; `music apply` refuses it. |
+
+`delete_originals: true` removes each FLAC Tidaler downloaded **after** its converted copy has been read back and verified. It never touches FLACs the person put in Tidaler's folder themselves, files in `imported/`, or anything outside Tidaler's tracks folder. Default is `false`: both copies stay, and after Music.app imports the originals move into `imported/` subfolders with `--archive-imported`. Get an explicit yes before setting it to `true`; deleted downloads can only be recovered by downloading again.
 
 4. In `config.yaml`, set `tidaler_bin: .venv-tidaler/bin/tidaler` and `ffmpeg_bin` (`which ffmpeg`).
 5. If the person also has the Tidaler GUI app installed, it must be **closed** whenever this tool downloads; they share one login token.
@@ -208,6 +219,15 @@ Check: `local match` reports how many mapped tracks are already owned. For Music
 .venv/bin/dj-sync download --apply               # up to download_limit (default 50) per run
 ```
 Check: each run reports downloaded = converted, and no failures you can't explain. Tracks TIDAL has withdrawn are marked unavailable and not retried.
+
+After every download or `run`, relay the `tell_the_person` lines from the output, as is. They read like this:
+```
+41 of 48 songs are ready to play.
+3 still in progress, 4 can't be downloaded.
+- Nova Hale — Undertow: Not on TIDAL (no matching recording found)
+- Artist — Night Drive: On TIDAL's catalog but TIDAL won't serve the file (withdrawn or region-locked)
+```
+`.venv/bin/dj-sync songs` prints the same summary on demand and writes the full list, with which playlists each song is in, to `data/reports/songs-<time>.md`.
 
 **9. Music.app placement, ramped.** Music.app people only; rekordbox-only people skip to step 10.
 ```sh
@@ -252,6 +272,7 @@ Without `--no-music`, `run` stops before downloading if Music.app's folders were
 | Tracks stay in review / no TIDAL match | See "Review page" below. |
 | A cover is missing in Music.app | `.venv/bin/dj-sync music artwork --apply` |
 | rekordbox shows a playlist but a track is greyed out or missing | The file moved after the export. Re-run `rekordbox export` and re-import the playlist. The export lists only files that existed at export time. |
+| "Music.app can't import FLAC" | `output_format: flac` only works for rekordbox people. Switch to `aiff`, `wav` or `alac`, or use `run --no-music --rekordbox-xml`. |
 | `rekordbox export` says `skipped` for a playlist | It was never synced. Run `.venv/bin/dj-sync sync --mapped` first. |
 
 ---
@@ -284,7 +305,8 @@ Stars the person set themselves are never replaced by a guess.
 | `sync --mapped` | `data/` ledger | Reads mapped playlists and matches them on TIDAL (read-only) |
 | `tidal-sync [--apply]` | TIDAL | Creates and fills the unlisted mirrors |
 | `local scan` / `local match` | `data/` ledger | Finds which tracks are already on disk (read-only) |
-| `download [--apply]` | Tidaler folder, AIFF folder | Downloads missing tracks, verifies by tags, converts to AIFF |
+| `download [--apply]` | Tidaler folder, output folder | Downloads missing tracks, verifies by tags, converts to `output_format`; deletes originals only if `delete_originals: true` |
+| `songs` | one report file | Ready / in progress / can't download, per song, with the reason |
 | `music index [--confirm-folders]` / `music report` | `data/` ledger | Reads Music.app (read-only) |
 | `music apply [--apply]` | Music.app | Creates playlists in the two folders, adds and imports tracks |
 | `music artwork [--apply]` | covers of the tool's imports | Repairs missing covers |

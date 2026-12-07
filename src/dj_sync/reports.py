@@ -322,7 +322,9 @@ def write_download_report(
         f"Sibling release (review): {verified['sibling_release']} · "
         f"Unexpected files: {verified['unexpected']} · Timed out: {verified['timed_out']}",
         "",
-        f"Converted to AIFF: {converted['converted']} · Conversion failed: {converted['failed']}",
+        f"Converted to {converted.get('output_format', 'aiff').upper()}: "
+        f"{converted['converted']} · Conversion failed: {converted['failed']} · "
+        f"Originals deleted: {converted.get('originals_deleted', 0)}",
         "",
         f"Excluded before requesting: {escape(plan['excluded'])}. "
         f"Deferred by the per-run cap: {plan['deferred_by_limit']}.",
