@@ -77,9 +77,23 @@ You are helping a person install DJ Library Sync on their own Mac. Their library
 5. **The person decides which playlists map to `DJ` and which to `Vibes`.** Spotify's API doesn't expose playlist folders, so don't guess from names. Ask them.
 6. **Let the person do every browser login themselves.** That covers Spotify consent, TIDAL consent and `tidaler login`. You start the command; they click through.
 
-### Before you start: what the person must have
+### Before you start: the briefing
 
-Say this to the person before running anything, so nobody discovers it at step 3:
+Send the person this, word for word, before running anything. Then wait for their answers. Don't add to it.
+
+> **Quick setup check, 1 minute:**
+>
+> 1. **Spotify Premium?** Needed to create the developer app. Free won't work.
+> 2. **Paid TIDAL?** Downloads come from your own account.
+> 3. **Where do you build the playlists you DJ from: Music.app, or rekordbox?**
+> 4. **Already have Tidaler installed?** (I'll check too.)
+>
+> **You'll do** two developer-portal signups, three browser logins, one macOS "allow" prompt. About 20 minutes.
+> **I'll do** everything in the terminal. Every change is a preview first, nothing is deleted, ever.
+
+If the answer to 1 or 2 is no, stop there and say so in one line. The rest of this section is background for you, not for them.
+
+The full list of what the person must have:
 
 - A Mac with Homebrew.
 - **Spotify Premium** on the account that will create the developer app. Free accounts cannot create Development Mode apps any more.

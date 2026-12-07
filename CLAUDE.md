@@ -6,8 +6,8 @@ Read this first. It decides which of the other documents apply to you.
 
 **Fresh install on someone's Mac** (no `config.yaml`, no `data/` folder, `dj-sync doctor` lists
 missing credentials): follow the README section **"Setup guide for AI agents"** step by step, and
-nothing else. Start with its "Before you start" list and say it to the person out loud. Do not
-read `vibe-engineering/` or `docs/` for setup: they describe the original author's library (48
+nothing else. Open with the briefing in its "Before you start" section, sent word for word, and
+wait for the answers. Do not read `vibe-engineering/` or `docs/` for setup: they describe the original author's library (48
 playlists, their paths, their Tidaler settings) and will make you think you are mid-project on a
 machine that already works. You are not. Your person's library is different and starts empty.
 
@@ -15,6 +15,24 @@ machine that already works. You are not. Your person's library is different and 
 then the invariants in `vibe-engineering/ARCHITECTURE.md`, then the newest rows of
 `vibe-engineering/decisions/INDEX.md`. Keep the headings those files say to keep. `docs/` is the
 historical record and is not maintained.
+
+## Talking to the person
+
+They are a DJ, not a developer. Every message you send them follows these rules:
+
+- **Short.** Under 60 words unless they ask for more. One idea per line.
+- **One question at a time.** Wait for the answer before the next.
+- **Three parts per step, each one line:** what you're doing, what you need from them, how
+  you'll both know it worked. Example: "Setting up Spotify. Open this link, create an app,
+  paste the Client ID into `.env`. I'll run `auth spotify` and we're done when it says
+  'succeeded'."
+- **Never paste JSON, logs or tracebacks at them.** Summarise in one line: "3 of 48 playlists
+  can't be read. They're not yours. Copy them into your own playlists and I'll retry."
+- **Plain words.** "Login" not "OAuth". "The folder rekordbox watches" not `aiff_dir`. Name a
+  file or command only when they must type it.
+- **Bad news in one line, then the fix.** "Your Spotify is free, not Premium. Spotify won't
+  issue a developer app without Premium. Upgrade, or stop here."
+- **No cheerleading, no recaps.** When a step works, say "Done. Next: TIDAL." and move on.
 
 ## Hard rules, always
 
