@@ -14,12 +14,14 @@ import httpx
 
 from . import energy
 from .acquire import (
+    QUALITY_FIX,
     TidalerSettings,
     _ps_output,
     convert_downloads,
     download_plan,
     gui_running,
     run_tidaler,
+    tidaler_installs,
     verify_downloads,
 )
 from .artwork import repair_artwork
@@ -32,8 +34,10 @@ from .local_library import index_files, match_local, scan
 from .logging_setup import configure_logging
 from .music_app import MusicApp, build_report, confirmed_folders, index_music
 from .music_apply import apply_music
-from .orchestrate import exit_code, run_stages, write_run_report
+from .orchestrate import exit_code, run_stages, select_stages, write_run_report
+from .outcomes import build_outcomes, summary_lines, write_outcomes
 from .pipeline import run_mapped, run_playlist
+from .rekordbox import write_rekordbox_xml
 from .reports import (
     mapping_worksheet,
     write_download_report,
@@ -57,6 +61,10 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--config", type=Path, default=Path("config.yaml"))
     sub = root.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="Check local settings without network calls or secret output")
+    sub.add_parser(
+        "songs",
+        help="Per-song status: how many are ready, which aren't and why (reads the ledger only)",
+    )
     auth = sub.add_parser(
         "auth", help="Authorize API access; read-only unless --write is specified"
     )
@@ -99,6 +107,16 @@ def parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "--limit", type=int, help="Maximum downloads this run (config: download_limit)"
+    )
+    run.add_argument(
+        "--no-music",
+        action="store_true",
+        help="Skip every Music.app stage (for people who manage final playlists in rekordbox)",
+    )
+    run.add_argument(
+        "--rekordbox-xml",
+        action="store_true",
+        help="Also write the rekordbox XML (config: rekordbox_xml) at the end of the run",
     )
     sync = sub.add_parser(
         "sync", help="Read-only: match Spotify playlist items against the TIDAL catalog"
@@ -189,12 +207,61 @@ def parser() -> argparse.ArgumentParser:
         "--apply", action="store_true", help="Write to Music.app (default: dry run)"
     )
     energy_apply.add_argument("--limit", type=int, help="Write at most N ratings this run")
+    rekordbox = sub.add_parser(
+        "rekordbox", help="Write a rekordbox XML with every mapped playlist and its files"
+    )
+    rekordbox_sub = rekordbox.add_subparsers(dest="rekordbox_command", required=True)
+    rekordbox_export = rekordbox_sub.add_parser(
+        "export", help="Write the XML rekordbox imports (no network; only that file is written)"
+    )
+    rekordbox_export.add_argument(
+        "--out", type=Path, help="Where to write it (default: rekordbox_xml in config)"
+    )
     review = sub.add_parser("review", help="Export unresolved matches or import decisions")
     review_sub = review.add_subparsers(dest="review_command", required=True)
     review_sub.add_parser("export", help="Write data/review/review-data.json (no network)")
     review_import = review_sub.add_parser("import", help="Store decisions from a JSON file")
     review_import.add_argument("file", type=Path)
     return root
+
+
+def convert(
+    ledger: Ledger, config: Config, settings: TidalerSettings | None = None
+) -> dict[str, Any]:
+    """Convert with the configured format. Tidaler's settings are needed only to delete."""
+    if config.delete_originals and settings is None:
+        settings = TidalerSettings.load()
+    return convert_downloads(
+        ledger,
+        config.aiff_dir,
+        config.ffmpeg_bin,
+        output_format=config.output_format,
+        delete_originals=config.delete_originals,
+        tracks_dir=settings.tracks_dir if settings else None,
+    )
+
+
+def refuse_flac_for_music(config: Config) -> None:
+    if config.output_format == "flac":
+        raise SyncError(
+            "Music.app can't import FLAC. Set output_format to aiff, wav or alac in "
+            "config.yaml, or use `run --no-music --rekordbox-xml` if you DJ from rekordbox."
+        )
+
+
+def music_folders_confirmed(ledger_path: Path) -> bool:
+    """Read-only peek for `doctor`: never creates the ledger."""
+    if not ledger_path.is_file():
+        return False
+    try:
+        connection = sqlite3.connect(f"file:{ledger_path}?mode=ro", uri=True)
+        try:
+            rows = connection.execute("SELECT COUNT(*) FROM music_folders").fetchone()
+        finally:
+            connection.close()
+        return bool(rows and rows[0])
+    except sqlite3.Error:
+        return False
 
 
 def run_pipeline(
@@ -281,7 +348,7 @@ def run_pipeline(
             }
         run = run_tidaler(plan, settings, config.tidaler_bin, config.data_dir / "logs")
         verified = verify_downloads(ledger, plan, settings, run)
-        converted = convert_downloads(ledger, config.aiff_dir, config.ffmpeg_bin)
+        converted = convert(ledger, config, settings)
         write_download_report(reports, plan, verified, converted)
         issues = [
             f"{verified[k]} {k}"
@@ -306,6 +373,7 @@ def run_pipeline(
         return {"totals": report["totals"]}
 
     def stage_music_apply() -> dict[str, Any]:
+        refuse_flac_for_music(config)
         outcome = apply_music(
             ledger,
             MusicApp(),
@@ -324,6 +392,11 @@ def run_pipeline(
             ],
         }
 
+    def stage_rekordbox() -> dict[str, Any]:
+        summary = write_rekordbox_xml(ledger, config.playlists, config.rekordbox_xml)
+        issues = [f"{len(v)} missing in {k}" for k, v in summary["missing_by_playlist"].items()]
+        return {**summary, "soft_issues": issues}
+
     stages = [
         ("spotify_sync", stage_spotify),
         ("tidal_sync", stage_tidal),
@@ -333,19 +406,28 @@ def run_pipeline(
         ("music_report", stage_music_report),
         ("music_apply", stage_music_apply),
     ]
+    if args.rekordbox_xml:
+        stages.append(("rekordbox_export", stage_rekordbox))
     flags = {
         "apply_tidal": args.apply_tidal,
         "apply_download": args.apply_download,
         "apply_music": args.apply_music,
         "archive_imported": args.archive_imported,
+        "no_music": args.no_music,
+        "rekordbox_xml": args.rekordbox_xml,
     }
-    results = run_stages(stages)
+    results = run_stages(select_stages(stages, no_music=args.no_music))
     path = write_run_report(reports, results, flags)
+    songs = build_outcomes(ledger, config.playlists)
+    songs_path = write_outcomes(reports, songs)
     print(
         json.dumps(
             {
                 "stages": {r.name: r.status for r in results},
                 "errors": {r.name: r.error for r in results if r.status == "hard"},
+                "songs": {**songs["counts"], "total": songs["total"]},
+                "tell_the_person": summary_lines(songs),
+                "songs_report": str(songs_path.resolve()),
                 "report": str(path.resolve()),
                 "exit_code": exit_code(results),
             },
@@ -388,7 +470,19 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config = Config.load(args.config)
         if args.command == "doctor":
-            tidaler_status: dict[str, Any] = {"installed": config.tidaler_bin.is_file()}
+            fixes: list[str] = []
+            tidaler_status: dict[str, Any] = {
+                "installed": config.tidaler_bin.is_file(),
+                "configured_bin": str(config.tidaler_bin),
+                "found": tidaler_installs(),
+                "fixes": fixes,
+            }
+            if not tidaler_status["installed"]:
+                fixes.append(
+                    "Run `sh tools/setup-tidaler.sh` to install the Tidaler CLI into "
+                    ".venv-tidaler. An existing GUI app or PATH install keeps its login; "
+                    "they share ~/.config/tidaler."
+                )
             if tidaler_status["installed"]:
                 try:
                     version = subprocess.run(
@@ -401,14 +495,23 @@ def main(argv: list[str] | None = None) -> int:
                     tidaler_status["version"] = version.stdout.strip().splitlines()[-1:]
                 except (OSError, subprocess.TimeoutExpired):
                     tidaler_status["version"] = "unknown"
-                try:
-                    settings = TidalerSettings.load()
-                    tidaler_status["track_id_in_filenames"] = "{track_id}" in settings.format_track
-                    tidaler_status["session"] = settings.token_state()
-                    tidaler_status["tracks_dir"] = str(settings.tracks_dir)
-                except SyncError as exc:
-                    tidaler_status["settings"] = str(exc)
-                tidaler_status["gui_running"] = gui_running(_ps_output())
+            try:
+                settings = TidalerSettings.load()
+                tidaler_status["track_id_in_filenames"] = "{track_id}" in settings.format_track
+                if not tidaler_status["track_id_in_filenames"]:
+                    fixes.append(
+                        "Run `.venv-tidaler/bin/tidaler cfg format_track "
+                        '"Tracks/{artist_name} - {track_title}{track_explicit} [{track_id}]"`.'
+                    )
+                tidaler_status["quality_audio"] = settings.quality_audio
+                tidaler_status["lossless"] = settings.lossless
+                if not settings.lossless:
+                    fixes.append(QUALITY_FIX)
+                tidaler_status["session"] = settings.token_state()
+                tidaler_status["tracks_dir"] = str(settings.tracks_dir)
+            except SyncError as exc:
+                tidaler_status["settings"] = str(exc)
+            tidaler_status["gui_running"] = gui_running(_ps_output())
             tidaler_status["ffmpeg"] = shutil.which(config.ffmpeg_bin) or (
                 config.ffmpeg_bin if Path(config.ffmpeg_bin).is_file() else None
             )
@@ -424,6 +527,25 @@ def main(argv: list[str] | None = None) -> int:
                         "mapped_playlists": len(config.playlists),
                         "tidal_auth": config.tidal_auth,
                         "live_api_access": "not_checked",
+                        "paths": {
+                            "music_dirs": [
+                                {"path": str(d), "exists": d.is_dir()} for d in config.music_dirs
+                            ],
+                            "aiff_dir": {
+                                "path": str(config.aiff_dir),
+                                "exists": config.aiff_dir.is_dir(),
+                            },
+                            "note": "music_dirs = where their music already is (read-only). "
+                            "aiff_dir = where new AIFFs land; rekordbox-only people point "
+                            "rekordbox at it.",
+                        },
+                        "music_app": {
+                            "folders_confirmed": music_folders_confirmed(
+                                config.data_dir / "ledger.sqlite3"
+                            ),
+                            "note": "Only needed if final playlists live in Music.app. "
+                            "rekordbox-only people use `run --no-music`.",
+                        },
                         "tidaler": tidaler_status,
                     },
                     indent=2,
@@ -473,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
                 ledger = Ledger(config.data_dir / "ledger.sqlite3")
                 try:
                     if args.command == "convert":
-                        converted = convert_downloads(ledger, config.aiff_dir, config.ffmpeg_bin)
+                        converted = convert(ledger, config)
                         print(json.dumps(converted, indent=2, ensure_ascii=False))
                         return 0 if not converted["failed"] else 2
                     settings = TidalerSettings.load()
@@ -515,7 +637,7 @@ def main(argv: list[str] | None = None) -> int:
                         return 0
                     run = run_tidaler(plan, settings, config.tidaler_bin, config.data_dir / "logs")
                     verified = verify_downloads(ledger, plan, settings, run)
-                    converted = convert_downloads(ledger, config.aiff_dir, config.ffmpeg_bin)
+                    converted = convert(ledger, config, settings)
                     path = write_download_report(
                         config.data_dir / "reports", plan, verified, converted
                     )
@@ -530,6 +652,9 @@ def main(argv: list[str] | None = None) -> int:
                         "timed_out": verified["timed_out"],
                         "converted": converted["converted"],
                         "convert_failed": converted["failed"],
+                        "output_format": converted["output_format"],
+                        "originals_deleted": converted["originals_deleted"],
+                        "tell_the_person": summary_lines(build_outcomes(ledger, config.playlists)),
                         "log_file": run.get("log_file"),
                         "report": str(path.resolve()),
                     }
@@ -566,6 +691,7 @@ def main(argv: list[str] | None = None) -> int:
                         print(json.dumps(outcome, indent=2, ensure_ascii=False))
                         return 0
                     if args.music_command == "apply":
+                        refuse_flac_for_music(config)
                         outcome = apply_music(
                             ledger,
                             MusicApp(),
@@ -652,6 +778,37 @@ def main(argv: list[str] | None = None) -> int:
                             "file": str(path.resolve()),
                         }
                     print(json.dumps(outcome, indent=2, ensure_ascii=False))
+                    return 0
+                finally:
+                    ledger.close()
+        if args.command == "songs":
+            with process_lock(config.data_dir):
+                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                try:
+                    songs = build_outcomes(ledger, config.playlists)
+                    path = write_outcomes(config.data_dir / "reports", songs)
+                    print(
+                        json.dumps(
+                            {
+                                **songs["counts"],
+                                "total": songs["total"],
+                                "tell_the_person": summary_lines(songs),
+                                "report": str(path.resolve()),
+                            },
+                            indent=2,
+                            ensure_ascii=False,
+                        )
+                    )
+                    return 0
+                finally:
+                    ledger.close()
+        if args.command == "rekordbox":
+            with process_lock(config.data_dir):
+                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                try:
+                    out = args.out or config.rekordbox_xml
+                    summary = write_rekordbox_xml(ledger, config.playlists, out)
+                    print(json.dumps(summary, indent=2, ensure_ascii=False))
                     return 0
                 finally:
                     ledger.close()

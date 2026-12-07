@@ -181,10 +181,13 @@ def mapping_worksheet(review: list[dict[str, Any]]) -> str:
     lines = [
         "# DJ Library Sync - playlist mapping worksheet",
         "#",
-        "# Spotify's API does not expose desktop folders, so each playlist is assigned by hand.",
-        '# Set the value to DJ for playlists in your Spotify "DJ" folder and Vibes for',
-        '# playlists in your "Vibes" folder. Copy those lines, without the leading "#",',
-        "# under `playlists:` in config.yaml. Leave every other playlist out.",
+        "# Spotify's API does not expose folders, so each playlist is assigned by hand.",
+        "# Every mapped playlist gets a TIDAL mirror and a Music.app playlist. The value only",
+        '# picks where they go: DJ -> TIDAL "DJ / name" and the Music.app folder "Nu DJ Vibes";',
+        '# Vibes -> TIDAL "Vibes / name" and the folder "Nu Vibes Vibes". Nothing else differs.',
+        "# Not sure? Use DJ for everything you want on your USB sticks.",
+        '# Copy the lines you want, without the leading "#", under `playlists:` in config.yaml.',
+        "# Leave every other playlist out. Keys may also be open.spotify.com links.",
         '# A blank "" value is rejected by config validation, so nothing is mapped by accident.',
         "#",
         f"# Already mapped in config.yaml ({len(mapped)}):",
@@ -319,7 +322,9 @@ def write_download_report(
         f"Sibling release (review): {verified['sibling_release']} · "
         f"Unexpected files: {verified['unexpected']} · Timed out: {verified['timed_out']}",
         "",
-        f"Converted to AIFF: {converted['converted']} · Conversion failed: {converted['failed']}",
+        f"Converted to {converted.get('output_format', 'aiff').upper()}: "
+        f"{converted['converted']} · Conversion failed: {converted['failed']} · "
+        f"Originals deleted: {converted.get('originals_deleted', 0)}",
         "",
         f"Excluded before requesting: {escape(plan['excluded'])}. "
         f"Deferred by the per-run cap: {plan['deferred_by_limit']}.",

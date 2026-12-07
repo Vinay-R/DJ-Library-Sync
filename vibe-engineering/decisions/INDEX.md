@@ -9,6 +9,9 @@
 
 | Date | Area | Status | Summary | File |
 |---|---|---|---|---|
+| 2026-12-07 | conversion | active | Output format choice aiff/wav/alac/flac; deleting downloaded FLACs is opt-in, after readback | DECISIONS.md |
+| 2026-12-07 | process | active | Runs end with per-song status: ready / in progress / can't download + plain reason | DECISIONS.md |
+| 2026-12-07 | rekordbox | active | rekordbox-only installs: `rekordbox export` writes a DJ_PLAYLISTS XML; rekordbox imports it; no master.db writes | DECISIONS.md |
 | 2026-11-04 | music-app | active | Energy = 1-5 stars per track vs its home playlist; guess from audio, user's stars win | DECISIONS.md |
 | 2026-10-20 | music-app | active | Fix covers of tool imports: Latin-1 cover frame + set via Music.app (INV-2 exception) | DECISIONS.md |
 | 2026-10-20 | music-app | active | Set playlists: one-time copy into Sets as "YYYY MM - Event", in Spotify order | DECISIONS.md |

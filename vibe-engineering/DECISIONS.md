@@ -10,6 +10,24 @@
 > Authors: `owner` = the user decided; `claude` / `codex` = the agent decided within scope.
 > Entries dated before 2026-10-15 were written retroactively from the worklogs and git history.
 
+## 2026-12-07 — Output format is a choice (aiff/wav/alac/flac); deleting downloaded FLACs is opt-in (owner)
+
+- **Decision:** `output_format` picks the container the converter writes (default `aiff`); every format gets the same tags, cover, TIDAL URL and ISRC, and the same readback (ISRC + TIDAL ID from the file, decoded-audio checksum unless resampled). `flac` at an acceptable depth and rate is a byte copy. `delete_originals` (default `false`) deletes a FLAC only when the tool downloaded it, it sits directly in Tidaler's tracks folder, and its converted copy passed readback.
+- **Why:** New users DJ on different gear and software, and FLAC + AIFF doubles disk use. Rejected: deleting by default (breaks INV-2's promise and can't be undone); MP3 or AAC output (lossy, defeats the point of lossless downloads).
+- **Consequences:** Music.app can't import FLAC, so `music apply` refuses `output_format: flac`. Cover repair only rewrites AIFFs. The `aiff_path` column now holds whatever format was chosen. After deletion `flac_path` is NULL, so a deleted original is never re-converted or archived.
+
+## 2026-12-07 — Every run ends with a per-song status the agent relays verbatim (owner)
+
+- **Decision:** `run`, `download --apply` and the new `songs` command report each mapped song as ready, in progress or can't download, with a fixed plain-English reason (not on TIDAL, withdrawn by TIDAL, waiting for the per-run cap, conversion failed, needs review…), plus `tell_the_person` lines capped at 25 songs.
+- **Why:** The person asked how many songs made it and which didn't, and why. Reports existed but were run-scoped and written for the developer.
+- **Consequences:** Reasons come from ledger status only; a new status needs a row in `outcomes.MATCH_REASONS` or `DOWNLOAD_REASONS`, else it shows as "Unresolved (<status>)".
+
+## 2026-12-07 — rekordbox-only installs get their playlists through a rekordbox XML export, not Music.app (owner)
+
+- **Decision:** `dj-sync rekordbox export` (and `run --rekordbox-xml`) writes one `DJ_PLAYLISTS` XML with every mapped playlist under `Nu DJ Vibes` / `Nu Vibes Vibes`, in Spotify order, each entry pointing at the file this tool knows for the track: the Music.app-owned copy if any, else the converted AIFF, else a file the local scan found. Only files present on disk are listed; the rest are reported per playlist. rekordbox imports playlists from that file through Preferences → Advanced → Database → rekordbox xml; the person clicks.
+- **Why:** People who don't use Music.app had `run` stop at `music_index` before downloading, and even with `--no-music` got only loose AIFFs. The XML bridge is rekordbox's supported import path. Rejected: editing rekordbox's encrypted `master.db` (unsupported, breaks across versions); writing nothing (half a product for a whole setup).
+- **Consequences:** The export is read-only toward every other surface and idempotent (same ledger → identical bytes; TrackIDs are positional over the sorted paths). rekordbox's XML import adds tracks but does not update tracks already in its collection, so metadata fixes don't flow in after the first import (same limit noted on 2026-10-15). Energy stars reach rekordbox as `Rating` only via a Music.app persistent id, i.e. for Music.app people.
+
 ## 2026-11-04 — Energy is a 1-5 star rating per track, relative to one home playlist; the user's stars win (owner)
 
 - **Decision:** Music.app's star rating carries energy (1 Chill … 5 Peak). The tool guesses from the audio, ranked within the track's home playlist (DJ before Vibes, then the smallest; the user can move it), and the user corrects on the Energy Ratings page. A rating the user set is never replaced by a guess.

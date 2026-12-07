@@ -13,6 +13,7 @@ Nothing here deletes or moves files.
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import time
@@ -25,7 +26,10 @@ import mutagen
 from mutagen.aiff import AIFF
 from mutagen.flac import FLAC
 from mutagen.id3 import APIC, TALB, TDRC, TIT2, TPE1, TPE2, TRCK, TSRC, TXXX
+from mutagen.mp4 import MP4, MP4Cover, MP4FreeForm
+from mutagen.wave import WAVE
 
+from .config import OUTPUT_FORMATS
 from .db import Ledger
 from .errors import SyncError
 from .local_library import read_file
@@ -34,6 +38,12 @@ from .storage import atomic_text, private_dir, save_json
 from .tidal_sync import MAX_REPORT_AGE
 
 AUDIO_EXTS = {".flac", ".m4a", ".mp4"}
+# Tidaler quality_audio values that produce FLAC. "LOW" and "HIGH" are lossy AAC in MP4,
+# which the AIFF converter refuses.
+LOSSLESS_QUALITIES = {"LOSSLESS", "HI_RES_LOSSLESS"}
+QUALITY_FIX = (
+    "Run `.venv-tidaler/bin/tidaler cfg quality_audio HI_RES_LOSSLESS` (or LOSSLESS) and retry."
+)
 TIDAL_URL = re.compile(r"tidal\.com/(?:browse/)?track/(\d+)")
 # Only the interactive PKCE prompt counts; "You are logged in." is Tidaler's success line.
 LOGIN_MARKERS = ("paste 'ooops'", "login.tidal.com/authorize", "not logged in", "login_pkce")
@@ -42,7 +52,15 @@ MAX_ATTEMPTS = 2
 GUI_MARKER = "tidaler.app/Contents/MacOS/tidaler"
 REDACT = re.compile(r"(?i)(bearer\s+)?[A-Za-z0-9_\-]{40,}")
 DONE_STATUSES = ("downloaded", "converted", "imported")
-URL_TAG_KEYS = ("URL", "\xa9url", "WOAF", "url")
+URL_TAG_KEYS = (
+    "URL",
+    "\xa9url",
+    "WOAF",
+    "url",
+    "TXXX:TIDAL URL",
+    "----:com.apple.iTunes:TIDAL URL",
+)
+ISRC_TAG_KEYS = ("ISRC", "TSRC", "isrc", "----:com.apple.iTunes:ISRC")
 
 
 def tidal_id_from_url(text: str | None) -> str | None:
@@ -55,6 +73,8 @@ class TidalerSettings:
     config_dir: Path
     download_base_path: Path
     format_track: str
+    # Tidaler's own default is "HIGH" (320 kbps AAC). Only FLAC can be converted to AIFF.
+    quality_audio: str = "HIGH"
 
     @staticmethod
     def default_config_dir() -> Path:
@@ -75,9 +95,14 @@ class TidalerSettings:
             raw = json.loads(path.read_text())
             base = str(raw["download_base_path"])  # verbatim: may end in a space
             template = str(raw["format_track"])
+            quality = str(raw.get("quality_audio") or "HIGH")
         except (ValueError, KeyError, TypeError) as exc:
             raise SyncError("Tidaler settings.json is unreadable or incomplete.") from exc
-        return cls(directory, Path(base).expanduser(), template)
+        return cls(directory, Path(base).expanduser(), template, quality)
+
+    @property
+    def lossless(self) -> bool:
+        return self.quality_audio.upper() in LOSSLESS_QUALITIES
 
     @property
     def tracks_dir(self) -> Path:
@@ -94,6 +119,25 @@ class TidalerSettings:
 
 def gui_running(ps_output: str) -> bool:
     return any(GUI_MARKER in line for line in ps_output.splitlines())
+
+
+GUI_APP_PATHS = (Path("/Applications/tidaler.app"), Path("~/Applications/tidaler.app"))
+
+
+def tidaler_installs(config_dir: Path | None = None) -> dict[str, Any]:
+    """Where Tidaler already is on this machine, so setup reuses it instead of duplicating.
+
+    Reports paths and presence only, never settings or token contents.
+    """
+    directory = config_dir or TidalerSettings.default_config_dir()
+    gui = [str(p.expanduser()) for p in GUI_APP_PATHS if p.expanduser().is_dir()]
+    return {
+        "gui_app": gui[0] if gui else None,
+        "on_path": shutil.which("tidaler"),
+        "config_dir": str(directory),
+        "settings_present": (directory / "settings.json").is_file(),
+        "session_present": (directory / "token.json").is_file(),
+    }
 
 
 def _ps_output() -> str:
@@ -141,7 +185,7 @@ def _probe(path: Path) -> dict[str, Any] | None:
     return {
         "path": str(path),
         "tidal_id": tidal_id_from_url(_read_tag(audio.tags, URL_TAG_KEYS)),
-        "isrc": normalize_isrc(_read_tag(audio.tags, ("ISRC", "TSRC", "isrc"))),
+        "isrc": normalize_isrc(_read_tag(audio.tags, ISRC_TAG_KEYS)),
         "duration_ms": round(length * 1000) if length else None,
         "mtime": path.stat().st_mtime,
     }
@@ -441,8 +485,14 @@ def run_tidaler(
         )
     if "{track_id}" not in settings.format_track:
         raise SyncError(
-            "Tidaler's format_track must contain {track_id} so filenames cannot "
-            "collide. Run tools/setup-tidaler.sh."
+            "Tidaler's format_track must contain {track_id} so filenames cannot collide. Run "
+            '`.venv-tidaler/bin/tidaler cfg format_track "Tracks/{artist_name} - '
+            '{track_title}{track_explicit} [{track_id}]"` and retry.'
+        )
+    if not settings.lossless:
+        raise SyncError(
+            f"Tidaler's quality_audio is {settings.quality_audio!r}, which downloads lossy AAC. "
+            f"Only FLAC can be converted to AIFF. {QUALITY_FIX}"
         )
     if not Path(tidaler_bin).is_file() or not os.access(tidaler_bin, os.X_OK):
         raise SyncError("Tidaler CLI not found. Run tools/setup-tidaler.sh.")
@@ -676,16 +726,73 @@ def _decoded_md5(ffmpeg_bin: str, path: Path) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
-def _write_aiff_tags(flac: FLAC, aiff_path: Path, url: str) -> None:
-    aiff = AIFF(aiff_path)
-    if aiff.tags is None:
-        aiff.add_tags()
-    tags = aiff.tags
+def _first(flac: FLAC, key: str) -> str:
+    value = flac.get(key)
+    return str(value[0]) if value else ""
+
+
+def _write_tags(flac: FLAC, path: Path, url: str, output_format: str) -> None:
+    """Carry the FLAC's tags and cover into the converted file, in that container's dialect."""
+    if output_format == "flac":
+        dst = FLAC(path)
+        if dst.tags is None:
+            dst.add_tags()
+        for key in set(flac.keys()):
+            dst[key] = flac[key]
+        for picture in flac.pictures[:1]:
+            dst.add_picture(picture)
+        dst.save()
+        return
+    if output_format == "alac":
+        _write_mp4_tags(flac, path, url)
+        return
+    _write_id3_tags(flac, path, url, WAVE if output_format == "wav" else AIFF)
+
+
+def _write_mp4_tags(flac: FLAC, path: Path, url: str) -> None:
+    mp4 = MP4(path)
+    if mp4.tags is None:
+        mp4.add_tags()
+    tags = mp4.tags
+    assert tags is not None
+    for atom, key in (
+        ("\xa9nam", "TITLE"),
+        ("\xa9ART", "ARTIST"),
+        ("\xa9alb", "ALBUM"),
+        ("aART", "ALBUMARTIST"),
+        ("\xa9day", "DATE"),
+    ):
+        if _first(flac, key):
+            tags[atom] = [_first(flac, key)]
+    number, total = _first(flac, "TRACKNUMBER"), _first(flac, "TRACKTOTAL")
+    if number.isdigit():
+        tags["trkn"] = [(int(number), int(total) if total.isdigit() else 0)]
+    for name, text in (
+        ("ISRC", _first(flac, "ISRC")),
+        ("TIDAL URL", url),
+        ("UPC", _first(flac, "UPC")),
+    ):
+        if text:
+            tags[f"----:com.apple.iTunes:{name}"] = [MP4FreeForm(text.encode("utf-8"))]
+    for picture in flac.pictures[:1]:
+        fmt = MP4Cover.FORMAT_PNG if "png" in picture.mime.lower() else MP4Cover.FORMAT_JPEG
+        tags["covr"] = [MP4Cover(picture.data, imageformat=fmt)]
+    mp4.save()
+
+
+def _write_aiff_tags(flac: FLAC, path: Path, url: str) -> None:
+    _write_id3_tags(flac, path, url, AIFF)
+
+
+def _write_id3_tags(flac: FLAC, path: Path, url: str, container: Any) -> None:
+    audio = container(path)
+    if audio.tags is None:
+        audio.add_tags()
+    tags = audio.tags
     assert tags is not None
 
     def first(key: str) -> str:
-        value = flac.get(key)
-        return str(value[0]) if value else ""
+        return _first(flac, key)
 
     pairs = [
         (TIT2, first("TITLE")),
@@ -717,54 +824,128 @@ def _write_aiff_tags(flac: FLAC, aiff_path: Path, url: str) -> None:
                 data=picture.data,
             )
         )
-    aiff.save(v2_version=3)
+    audio.save(v2_version=3)
 
 
 def convert_downloads(
-    ledger: Ledger, aiff_dir: Path, ffmpeg_bin: str, *, max_rate: int = 48000
+    ledger: Ledger,
+    aiff_dir: Path,
+    ffmpeg_bin: str,
+    *,
+    max_rate: int = 48000,
+    output_format: str = "aiff",
+    delete_originals: bool = False,
+    tracks_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """FLAC → AIFF for every verified download that has no AIFF yet. Never overwrites."""
+    """FLAC → the chosen format for every verified download not yet converted. Never overwrites.
+
+    With `delete_originals`, a FLAC this tool itself downloaded is removed once its converted
+    copy has been read back and verified. Files the person put in Tidaler's folder
+    (origin `preexisting`) and anything outside Tidaler's tracks folder are never deleted.
+    """
+    if output_format not in OUTPUT_FORMATS:
+        raise SyncError(f"Unknown output_format {output_format!r}.")
+    suffix = OUTPUT_FORMATS[output_format]
     c = ledger.connection
     rows = c.execute(
-        "SELECT flac_path, group_concat(track_id), group_concat(tidal_id) FROM downloads "
+        "SELECT flac_path, group_concat(track_id), group_concat(tidal_id), "
+        "group_concat(DISTINCT origin) FROM downloads "
         "WHERE status='downloaded' AND aiff_path IS NULL AND flac_path IS NOT NULL "
         "GROUP BY flac_path ORDER BY flac_path"
     ).fetchall()
     private_dir(aiff_dir)
-    counts = {"converted": 0, "failed": 0}
+    counts = {"converted": 0, "failed": 0, "originals_deleted": 0}
     failures: list[dict[str, str]] = []
     now = time.time()
-    for flac_path, track_ids, _tidal_ids in rows:
+    for flac_path, track_ids, _tidal_ids, origins in rows:
         source = Path(flac_path)
-        target = aiff_dir / (source.stem + ".aiff")
-        part = aiff_dir / (source.stem + ".aiff.part")
-        reason = _convert_one(source, target, part, ffmpeg_bin, max_rate)
+        target = aiff_dir / (source.stem + suffix)
+        part = aiff_dir / (source.stem + suffix + ".part")
+        reason = _convert_one(source, target, part, ffmpeg_bin, max_rate, output_format)
         if reason:
             counts["failed"] += 1
             failures.append({"flac": flac_path, "reason": reason})
             if part.exists():
                 part.unlink()
             continue
+        # Record the conversion first: if anything below fails, the ledger already knows the
+        # converted file exists and the original is at worst left on disk.
         with c:
             c.execute(
-                "UPDATE downloads SET status='converted', aiff_path=? WHERE flac_path=? "
-                "AND status='downloaded'",
+                "UPDATE downloads SET status='converted', aiff_path=? "
+                "WHERE flac_path=? AND status='downloaded'",
                 (str(target), flac_path),
             )
             for track_id in str(track_ids).split(","):
                 _stage(c, int(track_id), "converted", "converted", now)
         counts["converted"] += 1
-    return {**counts, "failures": failures, "aiff_dir": str(aiff_dir)}
+        if delete_originals and origins == "tool" and _deletable(source, tracks_dir):
+            try:
+                source.unlink()
+            except OSError as exc:
+                failures.append(
+                    {
+                        "flac": flac_path,
+                        "reason": "converted, but could not delete the original: "
+                        f"{type(exc).__name__}",
+                    }
+                )
+                continue
+            with c:
+                c.execute(
+                    "UPDATE downloads SET flac_path=NULL WHERE flac_path=? AND status='converted'",
+                    (flac_path,),
+                )
+            counts["originals_deleted"] += 1
+    return {
+        **counts,
+        "failures": failures,
+        "aiff_dir": str(aiff_dir),
+        "output_format": output_format,
+    }
+
+
+def _deletable(source: Path, tracks_dir: Path | None) -> bool:
+    """Only a file inside Tidaler's own tracks folder (not its imported/ archive) qualifies."""
+    if tracks_dir is None:
+        return False
+    try:
+        rel = source.resolve().relative_to(tracks_dir.resolve())
+    except (ValueError, OSError):
+        return False
+    return len(rel.parts) == 1
+
+
+ENCODERS: dict[str, dict[Any, Any]] = {
+    # codec args per bit depth (32-bit sources are reduced to 24), plus the ffmpeg muxer
+    "aiff": {16: ["-c:a", "pcm_s16be"], 24: ["-c:a", "pcm_s24be"], "muxer": "aiff"},
+    "wav": {16: ["-c:a", "pcm_s16le"], 24: ["-c:a", "pcm_s24le"], "muxer": "wav"},
+    "alac": {
+        16: ["-c:a", "alac", "-sample_fmt", "s16p"],
+        24: ["-c:a", "alac", "-sample_fmt", "s32p", "-bits_per_raw_sample", "24"],
+        "muxer": "ipod",
+    },
+    "flac": {
+        16: ["-c:a", "flac", "-sample_fmt", "s16"],
+        24: ["-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24"],
+        "muxer": "flac",
+    },
+}
 
 
 def _convert_one(
-    source: Path, target: Path, part: Path, ffmpeg_bin: str, max_rate: int
+    source: Path,
+    target: Path,
+    part: Path,
+    ffmpeg_bin: str,
+    max_rate: int,
+    output_format: str = "aiff",
 ) -> str | None:
     """Returns None on success, otherwise the reason the file was left unconverted."""
     if not source.is_file():
         return "source FLAC missing"
     if target.exists():
-        return "target AIFF already exists; not overwriting"
+        return f"target {target.suffix} already exists; not overwriting"
     if source.suffix.lower() != ".flac":
         return "only FLAC sources are converted"
     try:
@@ -775,60 +956,68 @@ def _convert_one(
         return f"cannot read FLAC: {type(exc).__name__}"
     # The user's cap is 24-bit / 48 kHz: 32-bit sources are reduced to 24-bit, like rates
     # above 48 kHz are resampled. Anything else unusual fails loudly instead of guessing.
-    codec = {16: "pcm_s16be", 24: "pcm_s24be", 32: "pcm_s24be"}.get(bits)
-    if not codec:
+    if bits not in (16, 24, 32):
         return f"unsupported bit depth {bits}"
+    encoder = ENCODERS[output_format]
+    codec_args: list[str] = encoder[min(bits, 24)]
     resample = rate > max_rate
     reduced = resample or bits > 24
-    base = [
-        ffmpeg_bin,
-        "-v",
-        "error",
-        "-y",
-        "-i",
-        str(source),
-        "-map",
-        "0:a",
-        "-map_metadata",
-        "-1",
-        "-c:a",
-        codec,
-    ]
-    attempts = (
-        [
-            base + ["-af", f"aresample={max_rate}:resampler=soxr:precision=28"],
-            base + ["-ar", str(max_rate)],
-        ]
-        if resample
-        else [base]
-    )
-    ok = False
-    for cmd in attempts:
-        done = subprocess.run(
-            cmd + ["-f", "aiff", str(part)],
-            capture_output=True,
-            text=True,
-            timeout=1800,
-            check=False,
-        )
-        if done.returncode == 0 and part.exists():
-            ok = True
-            break
-    if not ok:
-        return "ffmpeg conversion failed"
     url = str(flac.get("URL", [""])[0]) if flac.get("URL") else ""
-    try:
-        _write_aiff_tags(flac, part, url)
-    except Exception as exc:  # noqa: BLE001
-        return f"tag write failed: {type(exc).__name__}"
+    if output_format == "flac" and not reduced:
+        # Already the right container at an acceptable depth and rate: a byte-exact copy,
+        # tags and cover included.
+        try:
+            shutil.copyfile(source, part)
+        except OSError as exc:
+            return f"copy failed: {type(exc).__name__}"
+    else:
+        base = [
+            ffmpeg_bin,
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            str(source),
+            "-map",
+            "0:a",
+            "-map_metadata",
+            "-1",
+            *codec_args,
+        ]
+        attempts = (
+            [
+                base + ["-af", f"aresample={max_rate}:resampler=soxr:precision=28"],
+                base + ["-ar", str(max_rate)],
+            ]
+            if resample
+            else [base]
+        )
+        ok = False
+        for cmd in attempts:
+            done = subprocess.run(
+                cmd + ["-f", encoder["muxer"], str(part)],
+                capture_output=True,
+                text=True,
+                timeout=1800,
+                check=False,
+            )
+            if done.returncode == 0 and part.exists():
+                ok = True
+                break
+        if not ok:
+            return "ffmpeg conversion failed"
+        try:
+            _write_tags(flac, part, url, output_format)
+        except Exception as exc:  # noqa: BLE001
+            return f"tag write failed: {type(exc).__name__}"
     back = read_file(part, part.parent)
     if back is None:
         return "converted file is not readable"
+    probe = _probe(part) or {}
     isrc = normalize_isrc(str(flac.get("ISRC", [""])[0]) if flac.get("ISRC") else "")
-    if isrc and back.isrc != isrc:
+    if isrc and probe.get("isrc") != isrc:
         return "ISRC did not survive conversion"
-    tagged_url = _read_tag(AIFF(part).tags, ("TXXX:TIDAL URL",))
-    if url and tidal_id_from_url(tagged_url) != tidal_id_from_url(url):
+    if url and probe.get("tidal_id") != tidal_id_from_url(url):
         return "TIDAL URL did not survive conversion"
     source_ms = round(flac.info.length * 1000)
     if reduced:
