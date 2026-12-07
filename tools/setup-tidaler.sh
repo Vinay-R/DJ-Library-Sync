@@ -33,6 +33,7 @@ printf 'tidaler installed: '
 echo "Binary: $(pwd)/.venv-tidaler/bin/tidaler"
 echo
 echo "Next, the person runs:  .venv-tidaler/bin/tidaler login"
-echo "Then set the two settings this tool depends on (see README step 6):"
+echo "Then set the three settings this tool depends on (see README step 6):"
+echo "  .venv-tidaler/bin/tidaler cfg download_base_path ~/Music/Tidal-DL/FLAC   # or the person's chosen folder"
 echo "  .venv-tidaler/bin/tidaler cfg quality_audio HI_RES_LOSSLESS"
 echo "  .venv-tidaler/bin/tidaler cfg format_track \"Tracks/{artist_name} - {track_title}{track_explicit} [{track_id}]\""

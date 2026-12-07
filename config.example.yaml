@@ -16,7 +16,7 @@ playlists: {}
 # Destination names are fixed in code. No Music.app operations exist in this phase.
 # Tidaler-driven downloads (see README). Paths are relative to this file or absolute.
 # tidaler_bin: .venv-tidaler/bin/tidaler
-# aiff_dir: ~/Music/Tidal-DL/AIFF
+# aiff_dir: ~/Music/Tidal-DL/AIFF     # new AIFFs; rekordbox-only people point rekordbox here
 # download_limit: 50
 # ffmpeg_bin: /opt/homebrew/bin/ffmpeg
 # Where `dj-sync rekordbox export` (and `run --rekordbox-xml`) writes the rekordbox XML.

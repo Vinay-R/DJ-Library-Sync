@@ -87,6 +87,7 @@ Send the person this, word for word, before running anything. Then wait for thei
 > 2. **Paid TIDAL?** Downloads come from your own account.
 > 3. **Where do you build the playlists you DJ from: Music.app, or rekordbox?**
 > 4. **Already have Tidaler installed?** (I'll check too.)
+> 5. **Folders:** where is your music now, and where should new tracks go? (Default for new: `~/Music/Tidal-DL`)
 >
 > **You'll do** two developer-portal signups, three browser logins, one macOS "allow" prompt. About 20 minutes.
 > **I'll do** everything in the terminal. Every change is a preview first, nothing is deleted, ever.
@@ -156,7 +157,7 @@ Nothing else differs between the two. The original author kept DJ sets and liste
 
 1. Run `.venv/bin/dj-sync playlists`. It writes `data/playlist-mapping-worksheet.yaml` listing their Spotify playlists, with the ones this app can read separated from the ones it can't.
 2. Explain the table above, then ask which playlists to include and which group each gets. Copy those lines into `config.yaml` under `playlists:`. Keys may be bare 22-character IDs, `spotify:playlist:` URIs or `open.spotify.com/playlist/...` links; the tool normalises them.
-3. Set `music_dirs` to their Music media folder. It's usually `~/Music/Music/Media.localized/Music`; check Music → Settings → Files for the real location.
+3. Set `music_dirs` to where their music already is, from briefing question 5. Music.app people: the Music media folder, usually `~/Music/Music/Media.localized/Music` (check Music → Settings → Files). rekordbox people: every folder rekordbox's collection points at; list each one. The scan is read-only; it exists so tracks they already own aren't downloaded again.
 
 **Ownership matters.** A Development Mode app can only read playlists the person **owns or collaborates on**. Playlists made by Spotify, by a friend, or merely followed return 403. The worksheet marks these "Not readable". If a DJ set lives in one, the person copies it into a playlist of their own first.
 Check: `.venv/bin/dj-sync sync --mapped` completes and prints match counts. It is read-only.
@@ -178,7 +179,14 @@ Check: a repeat `--apply` makes 0 writes.
 ```
 Tidaler's default quality is `HIGH`, which is 320 kbps AAC. The converter only accepts FLAC, so without the first line every download fails to convert (`LOSSLESS` also works, at CD quality). The second line puts the TIDAL ID in each filename, which is how the tool identifies what it downloaded.
 
-Tidaler's `download_base_path` (default `~/download`) can stay wherever it is; the tool reads it from Tidaler's settings. It is unrelated to `aiff_dir`, which is where this tool writes the converted AIFFs.
+Two folders receive new music, from briefing question 5. Both default under `~/Music/Tidal-DL`; if the person named another place, use it for both:
+
+| Folder | Set with | Holds |
+|---|---|---|
+| FLAC originals | `.venv-tidaler/bin/tidaler cfg download_base_path ~/Music/Tidal-DL/FLAC` | What Tidaler downloads. Tidaler's own default is `~/download`, which litters their home folder. |
+| AIFFs | `aiff_dir: ~/Music/Tidal-DL/AIFF` in `config.yaml` | What this tool makes for DJing. Music.app people: a staging area, Music.app copies each import into its own library. rekordbox people: the permanent home; point rekordbox's collection at it. |
+
+The tool never deletes audio, so both copies stay. After imports the FLAC and AIFF originals are moved into `imported/` subfolders by `--archive-imported` (Music.app people only); the person can clear those out themselves when they want the disk back.
 
 4. In `config.yaml`, set `tidaler_bin: .venv-tidaler/bin/tidaler` and `ffmpeg_bin` (`which ffmpeg`).
 5. If the person also has the Tidaler GUI app installed, it must be **closed** whenever this tool downloads; they share one login token.

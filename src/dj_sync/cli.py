@@ -489,6 +489,18 @@ def main(argv: list[str] | None = None) -> int:
                         "mapped_playlists": len(config.playlists),
                         "tidal_auth": config.tidal_auth,
                         "live_api_access": "not_checked",
+                        "paths": {
+                            "music_dirs": [
+                                {"path": str(d), "exists": d.is_dir()} for d in config.music_dirs
+                            ],
+                            "aiff_dir": {
+                                "path": str(config.aiff_dir),
+                                "exists": config.aiff_dir.is_dir(),
+                            },
+                            "note": "music_dirs = where their music already is (read-only). "
+                            "aiff_dir = where new AIFFs land; rekordbox-only people point "
+                            "rekordbox at it.",
+                        },
                         "music_app": {
                             "folders_confirmed": music_folders_confirmed(
                                 config.data_dir / "ledger.sqlite3"

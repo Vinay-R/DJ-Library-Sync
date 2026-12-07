@@ -99,7 +99,24 @@ def test_doctor_finds_existing_tidaler_without_our_venv(tmp_path, monkeypatch, c
     assert tidaler["lossless"] is True
     assert tidaler["session"] == "present"
     assert result["music_app"]["folders_confirmed"] is False
+    assert result["paths"]["music_dirs"] == []
+    assert result["paths"]["aiff_dir"]["exists"] is False
     assert not (tmp_path / "data").exists()
+
+
+def test_doctor_reports_whether_music_dirs_exist(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "nowhere"))
+    (tmp_path / "Rekordbox Music").mkdir()
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "playlists: {}\n"
+        f"music_dirs:\n  - {tmp_path / 'Rekordbox Music'}\n  - {tmp_path / 'gone'}\n"
+        f"aiff_dir: {tmp_path / 'Rekordbox Music'}\n"
+    )
+    main(["--config", str(path), "doctor"])
+    result = json.loads(capsys.readouterr().out)
+    assert [d["exists"] for d in result["paths"]["music_dirs"]] == [True, False]
+    assert result["paths"]["aiff_dir"]["exists"] is True
 
 
 def test_doctor_reports_tidaler_quality(tmp_path, monkeypatch, capsys):

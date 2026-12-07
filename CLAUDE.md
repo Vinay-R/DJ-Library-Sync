@@ -59,6 +59,12 @@ They are a DJ, not a developer. Every message you send them follows these rules:
 8. Check for an existing Tidaler before installing one: `dj-sync doctor` → `tidaler.found` shows
    a GUI app, a `tidaler` on PATH, and whether `~/.config/tidaler` already has settings and a
    login. An existing login carries over to the CLI this tool installs.
+9. Ask where their music is and where new tracks should go (briefing question 5). Three folders
+   follow from the answer: `music_dirs` (existing music, read-only scan), Tidaler's
+   `download_base_path` (FLAC originals) and `aiff_dir` (the AIFFs). Default the last two to
+   `~/Music/Tidal-DL/FLAC` and `~/Music/Tidal-DL/AIFF`; never leave Tidaler on its `~/download`
+   default. rekordbox-only people point rekordbox at `aiff_dir`. `doctor` → `paths` shows
+   whether each folder exists.
 
 ## Things that look like bugs and aren't
 
