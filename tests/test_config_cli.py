@@ -175,3 +175,10 @@ def test_process_lock_prevents_concurrent_token_rotation(tmp_path):
         with pytest.raises(SyncError):
             with process_lock(tmp_path):
                 pytest.fail("Lock must not be acquired twice")
+
+
+def test_unhashable_playlist_value_names_the_playlist(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text(f"playlists:\n  {'a' * 22}: [DJ]\n")
+    with pytest.raises(SyncError, match="mapped to"):
+        Config.load(path)

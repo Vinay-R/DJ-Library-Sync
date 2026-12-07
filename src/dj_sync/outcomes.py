@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .acquire import MAX_ATTEMPTS
 from .db import Ledger
 from .storage import atomic_text, save_json
 
@@ -22,11 +23,14 @@ MATCH_REASONS = {
 # download status → plain reason
 DOWNLOAD_REASONS = {
     "unavailable": "On TIDAL's catalog but TIDAL won't serve the file (withdrawn or region-locked)",
-    "failed": "Tidaler didn't deliver the file; it will be retried (max 3 tries)",
-    "corrupt": "Downloaded file had the wrong length; left in place for you to check",
-    "sibling_release": "TIDAL sent a different release of the same recording; needs review",
-    "unexpected": "Tidaler delivered something unexpected; needs review",
+    "failed": "Tidaler didn't deliver the file; it will be retried next run",
+    "corrupt": "Downloaded file had the wrong length; it will be retried next run",
+    "review": "TIDAL sent a different release of the same recording; check it on the review page",
 }
+EXHAUSTED_REASON = f"Tidaler failed {MAX_ATTEMPTS} times; not retried automatically"
+POSSIBLY_OWNED_REASON = (
+    "Probably already in your library, but the match is uncertain; check by hand"
+)
 
 
 def _track(c: Any, spotify_id: str) -> int | None:
@@ -47,7 +51,7 @@ def classify(c: Any, row: dict[str, Any]) -> tuple[str, str]:
             "SELECT 1 FROM local_assets WHERE track_id=? LIMIT 1", (track_id,)
         ).fetchone()
         download = c.execute(
-            "SELECT status FROM downloads WHERE track_id=? ORDER BY "
+            "SELECT status, attempts FROM downloads WHERE track_id=? ORDER BY "
             "CASE status WHEN 'imported' THEN 0 WHEN 'converted' THEN 1 "
             "WHEN 'downloaded' THEN 2 ELSE 3 END LIMIT 1",
             (track_id,),
@@ -56,8 +60,18 @@ def classify(c: Any, row: dict[str, Any]) -> tuple[str, str]:
             return "ready", "Downloaded and converted"
         if owned:
             return "ready", "Already in your library"
+        detected = c.execute(
+            "SELECT status FROM sync_status WHERE track_id=? AND stage='local_file_detected'",
+            (track_id,),
+        ).fetchone()
+        if detected and detected[0] == "possibly_found":
+            return "not_available", POSSIBLY_OWNED_REASON
         if download and download[0] == "downloaded":
             return "waiting", "Downloaded; conversion failed or not run yet (see the run report)"
+        if download and download[0] in ("failed", "corrupt"):
+            if int(download[1] or 0) >= MAX_ATTEMPTS:
+                return "not_available", EXHAUSTED_REASON
+            return "waiting", DOWNLOAD_REASONS[download[0]]
         if download and download[0] in DOWNLOAD_REASONS:
             outcome = "not_available" if download[0] == "unavailable" else "waiting"
             return outcome, DOWNLOAD_REASONS[download[0]]

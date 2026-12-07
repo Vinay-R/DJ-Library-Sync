@@ -690,3 +690,24 @@ def test_files_outside_tidalers_folder_are_never_deletable(tmp_path):
     assert _deletable(tracks / "a.flac", tracks)
     assert not _deletable(tracks / "imported" / "a.flac", tracks)
     assert not _deletable(tmp_path / "Music" / "a.flac", tracks)
+
+
+def test_deletion_needs_a_tracks_dir(tmp_path):
+    from dj_sync.acquire import _deletable
+
+    assert not _deletable(tmp_path / "a.flac", None)
+
+
+@needs_ffmpeg
+def test_convert_command_works_without_tidaler_settings(
+    ledger, source, target, tidaler, tmp_path, monkeypatch
+):
+    _downloaded(ledger, source, target, tidaler, tmp_path, n=1)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "nowhere"))
+    from dj_sync.cli import convert
+    from dj_sync.config import Config
+
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(f"playlists: {{}}\naiff_dir: {tmp_path / 'Out'}\nffmpeg_bin: {FFMPEG}\n")
+    result = convert(ledger, Config.load(cfg))
+    assert result["converted"] == 1 and result["originals_deleted"] == 0

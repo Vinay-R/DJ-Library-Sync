@@ -21,7 +21,8 @@ historical record and is not maintained.
 They are a DJ, not a developer. Every message you send them follows these rules:
 
 - **Short.** Under 60 words unless they ask for more. One idea per line.
-- **One question at a time.** Wait for the answer before the next.
+- **One question at a time.** Wait for the answer before the next. The opening briefing is
+  the one exception: send it whole, then follow up on unclear answers one at a time.
 - **Three parts per step, each one line:** what you're doing, what you need from them, how
   you'll both know it worked. Example: "Setting up Spotify. Open this link, create an app,
   paste the Client ID into `.env`. I'll run `auth spotify` and we're done when it says
@@ -65,9 +66,9 @@ They are a DJ, not a developer. Every message you send them follows these rules:
    `~/Music/Tidal-DL/FLAC` and `~/Music/Tidal-DL/AIFF`; never leave Tidaler on its `~/download`
    default. rekordbox-only people point rekordbox at `aiff_dir`. `doctor` → `paths` shows
    whether each folder exists.
-10. Ask the file format (briefing question 6) and set `output_format`: `aiff` (default),
+10. Take the file format from the briefing's last line and set `output_format`: `aiff` (default),
     `wav`, `alac` or `flac`. FLAC only for rekordbox-only people; Music.app can't import it.
-11. Ask whether to delete the FLAC downloads after converting (question 7). Default is keep.
+11. Take the FLAC choice from the same line. Default is keep.
     Set `delete_originals: true` only on an explicit yes, after saying it can't be undone.
 12. After every download or `run`, relay the `tell_the_person` lines from the output word for
     word: how many songs are ready, how many aren't, and each missing song with its reason.

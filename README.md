@@ -88,8 +88,8 @@ Send the person this, word for word, before running anything. Then wait for thei
 > 3. **Where do you build the playlists you DJ from: Music.app, or rekordbox?**
 > 4. **Already have Tidaler installed?** (I'll check too.)
 > 5. **Folders:** where is your music now, and where should new tracks go? (Default for new: `~/Music/Tidal-DL`)
-> 6. **File format:** AIFF (default, works everywhere), WAV, ALAC, or FLAC (rekordbox only)?
-> 7. **Keep the FLAC downloads after converting?** Default: keep. Deleting saves space; they can't be recovered.
+>
+> I'll save new tracks as **AIFF** and **keep** the original FLAC downloads. Say if you'd rather have WAV, ALAC or FLAC, or want the FLACs deleted after converting (saves space, can't be undone).
 >
 > **You'll do** two developer-portal signups, three browser logins, one macOS "allow" prompt. About 20 minutes.
 > **I'll do** everything in the terminal. Every change is a preview first, nothing is deleted, ever.
@@ -188,7 +188,7 @@ Two folders receive new music, from briefing question 5. Both default under `~/M
 | FLAC originals | `.venv-tidaler/bin/tidaler cfg download_base_path ~/Music/Tidal-DL/FLAC` | What Tidaler downloads. Tidaler's own default is `~/download`, which litters their home folder. |
 | AIFFs | `aiff_dir: ~/Music/Tidal-DL/AIFF` in `config.yaml` | What this tool makes for DJing. Music.app people: a staging area, Music.app copies each import into its own library. rekordbox people: the permanent home; point rekordbox's collection at it. |
 
-Set the answers to briefing questions 6 and 7 in `config.yaml`:
+Set the format and FLAC choice from the briefing's last line in `config.yaml`:
 
 | Format (`output_format`) | Pick it when | Notes |
 |---|---|---|

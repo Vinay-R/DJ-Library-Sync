@@ -868,30 +868,35 @@ def convert_downloads(
             if part.exists():
                 part.unlink()
             continue
-        deleted = False
-        if delete_originals and origins == "tool" and _deletable(source, tracks_dir):
-            try:
-                source.unlink()
-                deleted = True
-            except OSError as exc:
-                failures.append(
-                    {
-                        "flac": flac_path,
-                        "reason": f"converted, but could not "
-                        f"delete the original: {type(exc).__name__}",
-                    }
-                )
+        # Record the conversion first: if anything below fails, the ledger already knows the
+        # converted file exists and the original is at worst left on disk.
         with c:
             c.execute(
-                "UPDATE downloads SET status='converted', aiff_path=?, "
-                "flac_path=CASE WHEN ? THEN NULL ELSE flac_path END "
+                "UPDATE downloads SET status='converted', aiff_path=? "
                 "WHERE flac_path=? AND status='downloaded'",
-                (str(target), int(deleted), flac_path),
+                (str(target), flac_path),
             )
             for track_id in str(track_ids).split(","):
                 _stage(c, int(track_id), "converted", "converted", now)
         counts["converted"] += 1
-        counts["originals_deleted"] += int(deleted)
+        if delete_originals and origins == "tool" and _deletable(source, tracks_dir):
+            try:
+                source.unlink()
+            except OSError as exc:
+                failures.append(
+                    {
+                        "flac": flac_path,
+                        "reason": "converted, but could not delete the original: "
+                        f"{type(exc).__name__}",
+                    }
+                )
+                continue
+            with c:
+                c.execute(
+                    "UPDATE downloads SET flac_path=NULL WHERE flac_path=? AND status='converted'",
+                    (flac_path,),
+                )
+            counts["originals_deleted"] += 1
     return {
         **counts,
         "failures": failures,
@@ -903,7 +908,7 @@ def convert_downloads(
 def _deletable(source: Path, tracks_dir: Path | None) -> bool:
     """Only a file inside Tidaler's own tracks folder (not its imported/ archive) qualifies."""
     if tracks_dir is None:
-        return True
+        return False
     try:
         rel = source.resolve().relative_to(tracks_dir.resolve())
     except (ValueError, OSError):

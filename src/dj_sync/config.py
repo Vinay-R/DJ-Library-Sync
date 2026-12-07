@@ -80,7 +80,7 @@ class Config:
                     f"Invalid config: playlist key {str(key)!r} is not a Spotify playlist ID, "
                     "URI or open.spotify.com link."
                 ) from exc
-            if value not in DESTINATIONS:
+            if not isinstance(value, str) or value not in DESTINATIONS:
                 raise SyncError(
                     f"Invalid config: playlist {pid} is mapped to {value!r}; use one of "
                     f"{sorted(DESTINATIONS)}."

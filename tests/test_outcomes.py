@@ -153,3 +153,34 @@ def test_music_apply_refuses_flac(tmp_path, capsys):
     path.write_text("playlists: {}\noutput_format: flac\n")
     assert main(["--config", str(path), "music", "apply"]) == 2
     assert "can't import FLAC" in capsys.readouterr().err
+
+
+def test_review_exhausted_and_possibly_owned_have_honest_reasons(ledger, source, target):
+    from dj_sync.acquire import MAX_ATTEMPTS
+
+    items = [
+        PlaylistItem(i, replace(source, id=sid, title=sid.upper()))
+        for i, sid in enumerate(["r1", "f1", "f2", "p1"])
+    ]
+    run_playlist(Spotify(items), Catalog(target), ledger, "playlist1", "US", "DJ")
+    c = ledger.connection
+    with c:
+        for sid, status, attempts in (
+            ("r1", "review", 1),
+            ("f1", "failed", 1),
+            ("f2", "failed", MAX_ATTEMPTS),
+        ):
+            c.execute(
+                "INSERT INTO downloads(track_id,tidal_id,run_id,status,origin,attempts) "
+                "VALUES(?,?,?,?,'tool',?)",
+                (tid(ledger, sid), "t-" + sid, "r", status, attempts),
+            )
+        c.execute(
+            "INSERT INTO sync_status VALUES(?,'local_file_detected','possibly_found',1,1)",
+            (tid(ledger, "p1"),),
+        )
+    by = {s["spotify_id"]: s for s in build_outcomes(ledger, {"playlist1": "DJ"})["songs"]}
+    assert by["r1"]["outcome"] == "waiting" and "review page" in by["r1"]["reason"]
+    assert by["f1"]["outcome"] == "waiting" and "retried next run" in by["f1"]["reason"]
+    assert by["f2"]["outcome"] == "not_available" and "not retried" in by["f2"]["reason"]
+    assert by["p1"]["outcome"] == "not_available" and "uncertain" in by["p1"]["reason"]

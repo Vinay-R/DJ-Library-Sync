@@ -225,14 +225,19 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
-def convert(ledger: Ledger, config: Config, settings: TidalerSettings) -> dict[str, Any]:
+def convert(
+    ledger: Ledger, config: Config, settings: TidalerSettings | None = None
+) -> dict[str, Any]:
+    """Convert with the configured format. Tidaler's settings are needed only to delete."""
+    if config.delete_originals and settings is None:
+        settings = TidalerSettings.load()
     return convert_downloads(
         ledger,
         config.aiff_dir,
         config.ffmpeg_bin,
         output_format=config.output_format,
         delete_originals=config.delete_originals,
-        tracks_dir=settings.tracks_dir,
+        tracks_dir=settings.tracks_dir if settings else None,
     )
 
 
@@ -249,8 +254,11 @@ def music_folders_confirmed(ledger_path: Path) -> bool:
     if not ledger_path.is_file():
         return False
     try:
-        with sqlite3.connect(f"file:{ledger_path}?mode=ro", uri=True) as connection:
+        connection = sqlite3.connect(f"file:{ledger_path}?mode=ro", uri=True)
+        try:
             rows = connection.execute("SELECT COUNT(*) FROM music_folders").fetchone()
+        finally:
+            connection.close()
         return bool(rows and rows[0])
     except sqlite3.Error:
         return False
@@ -587,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
                 ledger = Ledger(config.data_dir / "ledger.sqlite3")
                 try:
                     if args.command == "convert":
-                        converted = convert(ledger, config, TidalerSettings.load())
+                        converted = convert(ledger, config)
                         print(json.dumps(converted, indent=2, ensure_ascii=False))
                         return 0 if not converted["failed"] else 2
                     settings = TidalerSettings.load()
