@@ -23,6 +23,7 @@ STAGE_ORDER = (
     "download",
     "music_report",
     "music_apply",
+    "rekordbox_export",
 )
 MUSIC_STAGES = frozenset(n for n in STAGE_ORDER if n.startswith("music_"))
 

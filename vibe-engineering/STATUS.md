@@ -43,6 +43,7 @@ overwriting or retagging existing library audio (spec: [../SPEC.md](../SPEC.md))
 | 12 | One-time set copy into `Sets` | ✅ | Summer Festival ‘26 → `2026 10 - Summer Festival`, 24 tracks in Spotify order (6 downloaded) ([2026-10-20](worklogs/2026-10-20-claude-festival-set-and-usb-read.md)) |
 | 13 | Covers show in Music.app for tool imports | ✅ | 1,060 repaired (`music artwork`), new imports hand covers over; no duplicate files or tracks ([2026-10-20](worklogs/2026-10-20-claude-festival-set-and-usb-read.md)) |
 | 14 | Energy star ratings | 🟡 | 2,159 tracks analysed; page live; waiting on the user's pass and the rekordbox rating test ([2026-11-04](worklogs/2026-11-04-claude-energy-ratings.md)) |
+| 15 | Fresh-install hardening + rekordbox XML export | 🟡 | CLAUDE.md, Tidaler quality/install checks, URL playlist keys, `run --no-music`, `rekordbox export` + `run --rekordbox-xml`; 289 offline tests green. Not yet imported into a real rekordbox: needs one live import on a Mac (DECISIONS 2026-12-07) |
 | — | Scheduled runs (launchd) | ⏸ | Not set up; needs the user's go-ahead |
 | — | rekordbox "Date Added" from Spotify's added date | ⏸ | Explored, deferred by the user; options in the 2026-10-15 worklog |
 

@@ -17,14 +17,15 @@ from dj_sync.orchestrate import (
 def test_stage_order_puts_music_index_before_downloads_and_apply_last():
     assert STAGE_ORDER.index("music_index") < STAGE_ORDER.index("download")
     assert STAGE_ORDER.index("local") < STAGE_ORDER.index("music_index")
-    assert STAGE_ORDER[-1] == "music_apply"
+    assert STAGE_ORDER[-1] == "rekordbox_export"
+    assert STAGE_ORDER.index("music_apply") < STAGE_ORDER.index("rekordbox_export")
     assert STAGE_ORDER[0] == "spotify_sync"
 
 
 def test_no_music_drops_every_music_stage_and_keeps_the_order():
     stages = [(name, dict) for name in STAGE_ORDER]
     kept = [name for name, _ in select_stages(stages, no_music=True)]
-    assert kept == ["spotify_sync", "tidal_sync", "local", "download"]
+    assert kept == ["spotify_sync", "tidal_sync", "local", "download", "rekordbox_export"]
     assert not MUSIC_STAGES & set(kept)
     assert [name for name, _ in select_stages(stages, no_music=False)] == list(STAGE_ORDER)
 

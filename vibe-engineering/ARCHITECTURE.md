@@ -59,6 +59,7 @@
 | `pipeline.py`, `planner.py` | Per-playlist and mapped runs, checkpoints, manual decisions, TIDAL plans |
 | `tidal_test_playlist.py`, `tidal_sync.py` | Guarded TIDAL writer API; one test playlist; 48 mirror playlists |
 | `review.py` | Review export/import (`match`, `no_match`, `local`, `skip`, `clear`) |
+| `rekordbox.py` | rekordbox XML export: mapped playlists → `DJ_PLAYLISTS` tree pointing at files on disk (Music.app copy, then converted AIFF, then scanned file); writes one file, reads rekordbox nothing |
 | `local_library.py` | Read-only tag scan of `music_dirs`; Spotify → local file matching |
 | `music_app.py` | Read-only Music.app index, folder resolution, reconciliation report, scripts |
 | `acquire.py` | Tidaler plan / run / tag verification / FLAC → AIFF conversion |
@@ -137,7 +138,8 @@ FLAC converts to AIFF), `extract_flac`.
 .venv/bin/dj-sync doctor
 .venv/bin/dj-sync run                                   # every stage as a dry run
 .venv/bin/dj-sync run --apply-tidal --apply-download --apply-music --archive-imported
-.venv/bin/dj-sync run --no-music --apply-tidal --apply-download   # rekordbox-only installs: no Music.app stages
+.venv/bin/dj-sync run --no-music --rekordbox-xml --apply-tidal --apply-download   # rekordbox-only installs
+.venv/bin/dj-sync rekordbox export                       # the XML alone; rekordbox imports it from Preferences
 tools/setup-tidaler.sh                                  # once, Tidaler CLI venv
 .venv/bin/python tools/review-page/build.py data/reports/sync-<id>.json   # rebuild review page
 ```

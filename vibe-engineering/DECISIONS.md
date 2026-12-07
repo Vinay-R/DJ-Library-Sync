@@ -10,6 +10,12 @@
 > Authors: `owner` = the user decided; `claude` / `codex` = the agent decided within scope.
 > Entries dated before 2026-10-15 were written retroactively from the worklogs and git history.
 
+## 2026-12-07 — rekordbox-only installs get their playlists through a rekordbox XML export, not Music.app (owner)
+
+- **Decision:** `dj-sync rekordbox export` (and `run --rekordbox-xml`) writes one `DJ_PLAYLISTS` XML with every mapped playlist under `Nu DJ Vibes` / `Nu Vibes Vibes`, in Spotify order, each entry pointing at the file this tool knows for the track: the Music.app-owned copy if any, else the converted AIFF, else a file the local scan found. Only files present on disk are listed; the rest are reported per playlist. rekordbox imports playlists from that file through Preferences → Advanced → Database → rekordbox xml; the person clicks.
+- **Why:** People who don't use Music.app had `run` stop at `music_index` before downloading, and even with `--no-music` got only loose AIFFs. The XML bridge is rekordbox's supported import path. Rejected: editing rekordbox's encrypted `master.db` (unsupported, breaks across versions); writing nothing (half a product for a whole setup).
+- **Consequences:** The export is read-only toward every other surface and idempotent (same ledger → identical bytes; TrackIDs are positional over the sorted paths). rekordbox's XML import adds tracks but does not update tracks already in its collection, so metadata fixes don't flow in after the first import (same limit noted on 2026-10-15). Energy stars reach rekordbox as `Rating` only via a Music.app persistent id, i.e. for Music.app people.
+
 ## 2026-11-04 — Energy is a 1-5 star rating per track, relative to one home playlist; the user's stars win (owner)
 
 - **Decision:** Music.app's star rating carries energy (1 Chill … 5 Peak). The tool guesses from the audio, ranked within the track's home playlist (DJ before Vibes, then the smallest; the user can move it), and the user corrects on the Energy Ratings page. A rating the user set is never replaced by a guess.

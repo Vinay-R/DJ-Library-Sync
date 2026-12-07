@@ -36,6 +36,7 @@ from .music_app import MusicApp, build_report, confirmed_folders, index_music
 from .music_apply import apply_music
 from .orchestrate import exit_code, run_stages, select_stages, write_run_report
 from .pipeline import run_mapped, run_playlist
+from .rekordbox import write_rekordbox_xml
 from .reports import (
     mapping_worksheet,
     write_download_report,
@@ -106,6 +107,11 @@ def parser() -> argparse.ArgumentParser:
         "--no-music",
         action="store_true",
         help="Skip every Music.app stage (for people who manage final playlists in rekordbox)",
+    )
+    run.add_argument(
+        "--rekordbox-xml",
+        action="store_true",
+        help="Also write the rekordbox XML (config: rekordbox_xml) at the end of the run",
     )
     sync = sub.add_parser(
         "sync", help="Read-only: match Spotify playlist items against the TIDAL catalog"
@@ -196,6 +202,16 @@ def parser() -> argparse.ArgumentParser:
         "--apply", action="store_true", help="Write to Music.app (default: dry run)"
     )
     energy_apply.add_argument("--limit", type=int, help="Write at most N ratings this run")
+    rekordbox = sub.add_parser(
+        "rekordbox", help="Write a rekordbox XML with every mapped playlist and its files"
+    )
+    rekordbox_sub = rekordbox.add_subparsers(dest="rekordbox_command", required=True)
+    rekordbox_export = rekordbox_sub.add_parser(
+        "export", help="Write the XML rekordbox imports (no network; only that file is written)"
+    )
+    rekordbox_export.add_argument(
+        "--out", type=Path, help="Where to write it (default: rekordbox_xml in config)"
+    )
     review = sub.add_parser("review", help="Export unresolved matches or import decisions")
     review_sub = review.add_subparsers(dest="review_command", required=True)
     review_sub.add_parser("export", help="Write data/review/review-data.json (no network)")
@@ -343,6 +359,11 @@ def run_pipeline(
             ],
         }
 
+    def stage_rekordbox() -> dict[str, Any]:
+        summary = write_rekordbox_xml(ledger, config.playlists, config.rekordbox_xml)
+        issues = [f"{len(v)} missing in {k}" for k, v in summary["missing_by_playlist"].items()]
+        return {**summary, "soft_issues": issues}
+
     stages = [
         ("spotify_sync", stage_spotify),
         ("tidal_sync", stage_tidal),
@@ -352,12 +373,15 @@ def run_pipeline(
         ("music_report", stage_music_report),
         ("music_apply", stage_music_apply),
     ]
+    if args.rekordbox_xml:
+        stages.append(("rekordbox_export", stage_rekordbox))
     flags = {
         "apply_tidal": args.apply_tidal,
         "apply_download": args.apply_download,
         "apply_music": args.apply_music,
         "archive_imported": args.archive_imported,
         "no_music": args.no_music,
+        "rekordbox_xml": args.rekordbox_xml,
     }
     results = run_stages(select_stages(stages, no_music=args.no_music))
     path = write_run_report(reports, results, flags)
@@ -700,6 +724,16 @@ def main(argv: list[str] | None = None) -> int:
                             "file": str(path.resolve()),
                         }
                     print(json.dumps(outcome, indent=2, ensure_ascii=False))
+                    return 0
+                finally:
+                    ledger.close()
+        if args.command == "rekordbox":
+            with process_lock(config.data_dir):
+                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                try:
+                    out = args.out or config.rekordbox_xml
+                    summary = write_rekordbox_xml(ledger, config.playlists, out)
+                    print(json.dumps(summary, indent=2, ensure_ascii=False))
                     return 0
                 finally:
                     ledger.close()

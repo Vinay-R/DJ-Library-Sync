@@ -5,6 +5,7 @@ Curate your music in Spotify only, and let this tool keep the rest in step:
 - **TIDAL:** every Spotify playlist you map gets an unlisted mirror on TIDAL ("DJ / name" or "Vibes / name").
 - **Your files:** tracks you don't already own are downloaded with [Tidaler](https://pypi.org/project/tidaler/) from your own TIDAL subscription, then converted to AIFF (max 24-bit / 48 kHz) with tags and cover art.
 - **Music.app:** each mapped playlist is mirrored into one of two playlist folders, so rekordbox and your USB sticks pick it up from there.
+- **rekordbox directly:** if you don't use Music.app, the same playlists are written to a rekordbox XML that rekordbox imports from its Preferences, one playlist per mapped Spotify playlist, pointing at the files on disk.
 
 It never deletes or rewrites audio you already have, never touches playlists outside its two Music.app folders, and only ever **adds** to playlists. Every command that changes something is a dry run until you pass an `--apply` flag.
 
@@ -92,7 +93,7 @@ Then ask two questions and write the answers down; they change which steps apply
 | Answer | What the tool does for them | Steps |
 |---|---|---|
 | **Music.app** | Downloads missing tracks as AIFF, imports them, and builds one Music.app playlist per mapped Spotify playlist inside two folders. rekordbox then reads the Music.app library. | All steps. They need the two Music.app folders and settings from "Music.app settings" above. |
-| **rekordbox directly** | Downloads missing tracks as tagged AIFFs into `aiff_dir`. The person points rekordbox at that folder and builds playlists there by hand. The tool writes nothing to rekordbox and does not create rekordbox playlists. Say that plainly; if they expected playlist sync into rekordbox, this tool doesn't do it. | Skip the Music.app settings, step 7's `music index`, and step 9. Set `music_dirs` to the folder rekordbox already uses so owned tracks aren't downloaded twice. Use `run --no-music` in step 10. |
+| **rekordbox directly** | Downloads missing tracks as tagged AIFFs into `aiff_dir`, then writes a rekordbox XML with one playlist per mapped Spotify playlist, in Spotify order, pointing at the AIFFs and at tracks already on disk. rekordbox imports playlists from that XML (Preferences → Advanced → Database → rekordbox xml). The tool never writes to rekordbox's own database, and rekordbox's XML import adds tracks but does not update ones already in its collection. | Skip the Music.app settings, step 7's `music index`, and step 9; do step 9b instead. Set `music_dirs` to the folder rekordbox already uses so owned tracks aren't downloaded twice. Use `run --no-music --rekordbox-xml` in step 10. |
 
 **Do they already have Tidaler?** Run `.venv/bin/dj-sync doctor` after step 1; its `tidaler.found` block reports a GUI app in `/Applications`, a `tidaler` on PATH, and whether `~/.config/tidaler` already holds settings and a login. If a login is present, they don't need to log in again: the CLI this tool installs shares that config. Its `tidaler.fixes` list holds the exact commands still to run; an empty list means Tidaler is ready.
 
@@ -194,11 +195,19 @@ Check: each run reports downloaded = converted, and no failures you can't explai
 ```
 Check: in Music.app the playlist exists inside the right folder with its tracks and covers, and a repeat `apply` makes 0 writes.
 
+**9b. rekordbox playlists (rekordbox people; Music.app people may use it too).**
+```sh
+.venv/bin/dj-sync rekordbox export        # writes data/rekordbox/rekordbox.xml; no network, nothing else written
+```
+The output lists how many tracks were placed, how many are still missing per playlist (not downloaded yet, or no TIDAL match), and the exact clicks in rekordbox: Preferences → Advanced → Database → rekordbox xml → Imported Library, choose the file; then in the browser tree expand "rekordbox xml", right-click a playlist, "Import Playlist". The person does the rekordbox clicks. To keep the file somewhere rekordbox already watches, set `rekordbox_xml` in `config.yaml`.
+Check: in rekordbox the playlist appears under `Nu DJ Vibes` or `Nu Vibes Vibes` in the rekordbox xml node with the expected count, and importing it shows the tracks with artwork. A repeat export produces an identical file.
+
 **10. Steady state.** From now on, after editing playlists in Spotify, run one of:
 ```sh
 .venv/bin/dj-sync run --apply-tidal --apply-download --apply-music --archive-imported   # Music.app
-.venv/bin/dj-sync run --no-music --apply-tidal --apply-download                        # rekordbox only
+.venv/bin/dj-sync run --no-music --rekordbox-xml --apply-tidal --apply-download        # rekordbox only
 ```
+After a rekordbox run, re-import the changed playlists from the rekordbox xml node; rekordbox doesn't do that on its own.
 Without `--no-music`, `run` stops before downloading if Music.app's folders were never confirmed, because the Music.app index runs first. Re-run it if more than 50 tracks were missing. A new Spotify playlist needs a `DJ`/`Vibes` line in `config.yaml` first.
 
 ### When something goes wrong
@@ -220,6 +229,8 @@ Without `--no-music`, `run` stops before downloading if Music.app's folders were
 | Spotify 403 on a playlist | The person doesn't own or collaborate on it. Copy it into a playlist they own. |
 | Tracks stay in review / no TIDAL match | See "Review page" below. |
 | A cover is missing in Music.app | `.venv/bin/dj-sync music artwork --apply` |
+| rekordbox shows a playlist but a track is greyed out or missing | The file moved after the export. Re-run `rekordbox export` and re-import the playlist. The export lists only files that existed at export time. |
+| `rekordbox export` says `skipped` for a playlist | It was never synced. Run `.venv/bin/dj-sync sync --mapped` first. |
 
 ---
 
@@ -255,7 +266,8 @@ Stars the person set themselves are never replaced by a guess.
 | `music index [--confirm-folders]` / `music report` | `data/` ledger | Reads Music.app (read-only) |
 | `music apply [--apply]` | Music.app | Creates playlists in the two folders, adds and imports tracks |
 | `music artwork [--apply]` | covers of the tool's imports | Repairs missing covers |
-| `run [--apply-…] [--no-music]` | as flagged | Whole pipeline; each write surface has its own flag; `--no-music` skips the three Music.app stages |
+| `run [--apply-…] [--no-music] [--rekordbox-xml]` | as flagged | Whole pipeline; each write surface has its own flag; `--no-music` skips the three Music.app stages; `--rekordbox-xml` writes the XML last |
+| `rekordbox export [--out]` | one XML file (`rekordbox_xml`) | Every mapped playlist as a rekordbox XML tree pointing at files on disk |
 | `review export` / `review import` | `data/` ledger | Decisions for unmatched tracks |
 | `energy analyse/export/import/apply` | Music.app star ratings (apply only) | Energy ratings |
 

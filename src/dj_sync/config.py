@@ -22,6 +22,7 @@ KEYS = {
     "aiff_dir",
     "download_limit",
     "ffmpeg_bin",
+    "rekordbox_xml",
 }
 
 
@@ -37,6 +38,7 @@ class Config:
     aiff_dir: Path = Path("~/Music/Tidal-DL/AIFF").expanduser()
     download_limit: int = 50
     ffmpeg_bin: str = "ffmpeg"
+    rekordbox_xml: Path = Path("data/rekordbox/rekordbox.xml")
 
     @classmethod
     def load(cls, path: Path) -> "Config":
@@ -106,6 +108,13 @@ class Config:
             )
             if not all(isinstance(v, str) and v for v in (tidaler_bin, aiff_dir, ffmpeg)):
                 raise ValueError("tidaler_bin, aiff_dir and ffmpeg_bin must be non-empty paths")
+            rekordbox = raw.get("rekordbox_xml")
+            if rekordbox is None:
+                rekordbox_path = directory / "rekordbox" / "rekordbox.xml"
+            elif isinstance(rekordbox, str) and rekordbox.endswith(".xml"):
+                rekordbox_path = path.parent / Path(rekordbox).expanduser()
+            else:
+                raise ValueError("rekordbox_xml must be a path ending in .xml")
         except (ValueError, TypeError) as exc:
             raise SyncError(f"Invalid config: {exc}.") from exc
         return cls(
@@ -119,6 +128,7 @@ class Config:
             Path(aiff_dir).expanduser(),
             limit,
             ffmpeg,
+            rekordbox_path,
         )
 
 

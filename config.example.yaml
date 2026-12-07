@@ -19,3 +19,6 @@ playlists: {}
 # aiff_dir: ~/Music/Tidal-DL/AIFF
 # download_limit: 50
 # ffmpeg_bin: /opt/homebrew/bin/ffmpeg
+# Where `dj-sync rekordbox export` (and `run --rekordbox-xml`) writes the rekordbox XML.
+# Point rekordbox at this file: Preferences → Advanced → Database → rekordbox xml.
+# rekordbox_xml: data/rekordbox/rekordbox.xml
