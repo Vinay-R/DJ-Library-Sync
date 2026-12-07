@@ -32,6 +32,13 @@ historical record and is not maintained.
    (README step 4 has the table) and offer "everything as `DJ`" as the default. Don't guess from
    names.
 6. Don't commit `data/`, `config.yaml` or `.env`. They are git-ignored on purpose.
+7. Before step 1, ask where their final playlists live: Music.app (iTunes) or rekordbox directly.
+   Music.app people do every step. rekordbox-only people skip the Music.app settings, `music
+   index` and step 9, and use `run --no-music`; tell them plainly that the tool writes nothing to
+   rekordbox, it only produces tagged AIFFs in `aiff_dir`. README "Before you start" has the table.
+8. Check for an existing Tidaler before installing one: `dj-sync doctor` → `tidaler.found` shows
+   a GUI app, a `tidaler` on PATH, and whether `~/.config/tidaler` already has settings and a
+   login. An existing login carries over to the CLI this tool installs.
 
 ## Things that look like bugs and aren't
 
@@ -44,6 +51,8 @@ historical record and is not maintained.
   separately.
 - "Invalid config: …" names the key or playlist at fault. Playlist keys may be IDs, URIs or
   `open.spotify.com` links.
+- `run` stops at `music_index` before downloading anything: Music.app folders were never
+  confirmed (step 7), or the person is rekordbox-only and needs `--no-music`.
 - Tidaler exits 0 even when every download fails. The tool verifies files by their tags, not by
   exit code, so trust `dj-sync`'s report, not Tidaler's.
 

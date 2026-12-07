@@ -24,6 +24,14 @@ STAGE_ORDER = (
     "music_report",
     "music_apply",
 )
+MUSIC_STAGES = frozenset(n for n in STAGE_ORDER if n.startswith("music_"))
+
+
+def select_stages(
+    stages: list[tuple[str, Callable[[], dict[str, Any]]]], *, no_music: bool
+) -> list[tuple[str, Callable[[], dict[str, Any]]]]:
+    """Drop the Music.app stages for people who manage final playlists elsewhere (rekordbox)."""
+    return [s for s in stages if not (no_music and s[0] in MUSIC_STAGES)]
 
 
 @dataclass

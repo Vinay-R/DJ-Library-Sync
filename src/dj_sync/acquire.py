@@ -13,6 +13,7 @@ Nothing here deletes or moves files.
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import time
@@ -107,6 +108,25 @@ class TidalerSettings:
 
 def gui_running(ps_output: str) -> bool:
     return any(GUI_MARKER in line for line in ps_output.splitlines())
+
+
+GUI_APP_PATHS = (Path("/Applications/tidaler.app"), Path("~/Applications/tidaler.app"))
+
+
+def tidaler_installs(config_dir: Path | None = None) -> dict[str, Any]:
+    """Where Tidaler already is on this machine, so setup reuses it instead of duplicating.
+
+    Reports paths and presence only, never settings or token contents.
+    """
+    directory = config_dir or TidalerSettings.default_config_dir()
+    gui = [str(p.expanduser()) for p in GUI_APP_PATHS if p.expanduser().is_dir()]
+    return {
+        "gui_app": gui[0] if gui else None,
+        "on_path": shutil.which("tidaler"),
+        "config_dir": str(directory),
+        "settings_present": (directory / "settings.json").is_file(),
+        "session_present": (directory / "token.json").is_file(),
+    }
 
 
 def _ps_output() -> str:

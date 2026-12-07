@@ -26,7 +26,9 @@ It runs locally on a Mac. Nothing is hosted.
 
 Downloading uses your own TIDAL subscription through Tidaler. Make sure that fits TIDAL's terms where you live; that is on you, not on this tool.
 
-### Music.app settings
+### Music.app settings (only if your final playlists live in Music.app)
+
+Skip this section if you build your final playlists in rekordbox and only want the downloads. See "Where do the final playlists live?" in the agent guide.
 
 In Music → Settings → Files, turn on **Keep Music Media folder organized** and **Copy files to Music Media folder when adding to library**. The tool relies on Music.app making its own copy of each import.
 
@@ -57,7 +59,7 @@ Then follow the numbered steps in the agent guide below; they're the same steps 
 .venv/bin/dj-sync run --apply-tidal --apply-download --apply-music --archive-imported
 ```
 
-Before you run it, quit the Tidaler app and open Music.app.
+Before you run it, quit the Tidaler app and open Music.app. If your playlists live in rekordbox rather than Music.app, add `--no-music` and drop `--apply-music --archive-imported`.
 
 ---
 
@@ -78,10 +80,21 @@ You are helping a person install DJ Library Sync on their own Mac. Their library
 
 Say this to the person before running anything, so nobody discovers it at step 3:
 
-- A Mac with Music.app, Homebrew, and the two Music.app folders described above.
+- A Mac with Homebrew.
 - **Spotify Premium** on the account that will create the developer app. Free accounts cannot create Development Mode apps any more.
 - **A paid TIDAL subscription.** Downloads come from their own account.
 - About 20 minutes for two developer portals, three browser logins and one macOS permission prompt. You cannot do any of those for them; you run the commands and they click.
+
+Then ask two questions and write the answers down; they change which steps apply.
+
+**Where do the final playlists live?** "The ones you actually DJ from or export to USB: do you build them in Music.app (iTunes), or directly in rekordbox?"
+
+| Answer | What the tool does for them | Steps |
+|---|---|---|
+| **Music.app** | Downloads missing tracks as AIFF, imports them, and builds one Music.app playlist per mapped Spotify playlist inside two folders. rekordbox then reads the Music.app library. | All steps. They need the two Music.app folders and settings from "Music.app settings" above. |
+| **rekordbox directly** | Downloads missing tracks as tagged AIFFs into `aiff_dir`. The person points rekordbox at that folder and builds playlists there by hand. The tool writes nothing to rekordbox and does not create rekordbox playlists. Say that plainly; if they expected playlist sync into rekordbox, this tool doesn't do it. | Skip the Music.app settings, step 7's `music index`, and step 9. Set `music_dirs` to the folder rekordbox already uses so owned tracks aren't downloaded twice. Use `run --no-music` in step 10. |
+
+**Do they already have Tidaler?** Run `.venv/bin/dj-sync doctor` after step 1; its `tidaler.found` block reports a GUI app in `/Applications`, a `tidaler` on PATH, and whether `~/.config/tidaler` already holds settings and a login. If a login is present, they don't need to log in again: the CLI this tool installs shares that config. Its `tidaler.fixes` list holds the exact commands still to run; an empty list means Tidaler is ready.
 
 ### Steps
 
@@ -160,9 +173,9 @@ Check: `.venv/bin/dj-sync doctor` shows Tidaler installed, `track_id_in_filename
 **7. What's already on disk.**
 ```sh
 .venv/bin/dj-sync local scan && .venv/bin/dj-sync local match
-.venv/bin/dj-sync music index        # first run triggers macOS's "allow Terminal to control Music" prompt
+.venv/bin/dj-sync music index        # Music.app people only; first run triggers macOS's "allow Terminal to control Music" prompt
 ```
-Check: `music index` reports one `Nu DJ Vibes` and one `Nu Vibes Vibes` folder. Once the person confirms those are the right folders, run `.venv/bin/dj-sync music index --confirm-folders`.
+Check: `local match` reports how many mapped tracks are already owned. For Music.app people, `music index` reports one `Nu DJ Vibes` and one `Nu Vibes Vibes` folder; once the person confirms those are the right folders, run `.venv/bin/dj-sync music index --confirm-folders`. rekordbox-only people skip `music index` entirely.
 
 **8. Downloads, ramped.**
 ```sh
@@ -173,7 +186,7 @@ Check: `music index` reports one `Nu DJ Vibes` and one `Nu Vibes Vibes` folder. 
 ```
 Check: each run reports downloaded = converted, and no failures you can't explain. Tracks TIDAL has withdrawn are marked unavailable and not retried.
 
-**9. Music.app placement, ramped.**
+**9. Music.app placement, ramped.** Music.app people only; rekordbox-only people skip to step 10.
 ```sh
 .venv/bin/dj-sync music report                                          # zero writes
 .venv/bin/dj-sync music apply --apply --playlist <one Spotify ID> --max-writes 1
@@ -181,11 +194,12 @@ Check: each run reports downloaded = converted, and no failures you can't explai
 ```
 Check: in Music.app the playlist exists inside the right folder with its tracks and covers, and a repeat `apply` makes 0 writes.
 
-**10. Steady state.** From now on, after editing playlists in Spotify, run:
+**10. Steady state.** From now on, after editing playlists in Spotify, run one of:
 ```sh
-.venv/bin/dj-sync run --apply-tidal --apply-download --apply-music --archive-imported
+.venv/bin/dj-sync run --apply-tidal --apply-download --apply-music --archive-imported   # Music.app
+.venv/bin/dj-sync run --no-music --apply-tidal --apply-download                        # rekordbox only
 ```
-Re-run it if more than 50 tracks were missing. A new Spotify playlist needs a `DJ`/`Vibes` line in `config.yaml` first.
+Without `--no-music`, `run` stops before downloading if Music.app's folders were never confirmed, because the Music.app index runs first. Re-run it if more than 50 tracks were missing. A new Spotify playlist needs a `DJ`/`Vibes` line in `config.yaml` first.
 
 ### When something goes wrong
 
@@ -198,7 +212,8 @@ Re-run it if more than 50 tracks were missing. A new Spotify playlist needs a `D
 | "Invalid config: …" | The message names the key or playlist. Playlist keys may be IDs, URIs or open.spotify.com links; values must be `DJ` or `Vibes`. |
 | "Tidaler's GUI app is running" | Quit the Tidaler app, then re-run. |
 | "macOS blocked Automation access to Music" | System Settings → Privacy & Security → Automation: allow the terminal app to control Music. |
-| "Music.app is not running" | Open Music.app. |
+| "Music.app is not running" | Open Music.app, or use `run --no-music` if their playlists live in rekordbox. |
+| `run` stops at `music_index` with "Run `dj-sync music index --confirm-folders`" | Music.app people: do step 7. rekordbox-only people: add `--no-music`. |
 | Tidaler asks to log in, or the run says to run `tidaler login` | The person runs `.venv-tidaler/bin/tidaler login`. |
 | "Expected exactly one folder playlist named …" | Create (or de-duplicate) the two folders exactly as named above. |
 | "Music.app reported … playlist(s) outside Nu DJ Vibes …" | Music.app returned an incomplete playlist list. Wait a minute and retry. If it persists, a linked playlist was moved out of its folder. |
@@ -240,7 +255,7 @@ Stars the person set themselves are never replaced by a guess.
 | `music index [--confirm-folders]` / `music report` | `data/` ledger | Reads Music.app (read-only) |
 | `music apply [--apply]` | Music.app | Creates playlists in the two folders, adds and imports tracks |
 | `music artwork [--apply]` | covers of the tool's imports | Repairs missing covers |
-| `run [--apply-…]` | as flagged | Whole pipeline; each write surface has its own flag |
+| `run [--apply-…] [--no-music]` | as flagged | Whole pipeline; each write surface has its own flag; `--no-music` skips the three Music.app stages |
 | `review export` / `review import` | `data/` ledger | Decisions for unmatched tracks |
 | `energy analyse/export/import/apply` | Music.app star ratings (apply only) | Energy ratings |
 

@@ -137,6 +137,7 @@ FLAC converts to AIFF), `extract_flac`.
 .venv/bin/dj-sync doctor
 .venv/bin/dj-sync run                                   # every stage as a dry run
 .venv/bin/dj-sync run --apply-tidal --apply-download --apply-music --archive-imported
+.venv/bin/dj-sync run --no-music --apply-tidal --apply-download   # rekordbox-only installs: no Music.app stages
 tools/setup-tidaler.sh                                  # once, Tidaler CLI venv
 .venv/bin/python tools/review-page/build.py data/reports/sync-<id>.json   # rebuild review page
 ```

@@ -21,6 +21,7 @@ from .acquire import (
     download_plan,
     gui_running,
     run_tidaler,
+    tidaler_installs,
     verify_downloads,
 )
 from .artwork import repair_artwork
@@ -33,7 +34,7 @@ from .local_library import index_files, match_local, scan
 from .logging_setup import configure_logging
 from .music_app import MusicApp, build_report, confirmed_folders, index_music
 from .music_apply import apply_music
-from .orchestrate import exit_code, run_stages, write_run_report
+from .orchestrate import exit_code, run_stages, select_stages, write_run_report
 from .pipeline import run_mapped, run_playlist
 from .reports import (
     mapping_worksheet,
@@ -100,6 +101,11 @@ def parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "--limit", type=int, help="Maximum downloads this run (config: download_limit)"
+    )
+    run.add_argument(
+        "--no-music",
+        action="store_true",
+        help="Skip every Music.app stage (for people who manage final playlists in rekordbox)",
     )
     sync = sub.add_parser(
         "sync", help="Read-only: match Spotify playlist items against the TIDAL catalog"
@@ -196,6 +202,18 @@ def parser() -> argparse.ArgumentParser:
     review_import = review_sub.add_parser("import", help="Store decisions from a JSON file")
     review_import.add_argument("file", type=Path)
     return root
+
+
+def music_folders_confirmed(ledger_path: Path) -> bool:
+    """Read-only peek for `doctor`: never creates the ledger."""
+    if not ledger_path.is_file():
+        return False
+    try:
+        with sqlite3.connect(f"file:{ledger_path}?mode=ro", uri=True) as connection:
+            rows = connection.execute("SELECT COUNT(*) FROM music_folders").fetchone()
+        return bool(rows and rows[0])
+    except sqlite3.Error:
+        return False
 
 
 def run_pipeline(
@@ -339,8 +357,9 @@ def run_pipeline(
         "apply_download": args.apply_download,
         "apply_music": args.apply_music,
         "archive_imported": args.archive_imported,
+        "no_music": args.no_music,
     }
-    results = run_stages(stages)
+    results = run_stages(select_stages(stages, no_music=args.no_music))
     path = write_run_report(reports, results, flags)
     print(
         json.dumps(
@@ -389,7 +408,19 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config = Config.load(args.config)
         if args.command == "doctor":
-            tidaler_status: dict[str, Any] = {"installed": config.tidaler_bin.is_file()}
+            fixes: list[str] = []
+            tidaler_status: dict[str, Any] = {
+                "installed": config.tidaler_bin.is_file(),
+                "configured_bin": str(config.tidaler_bin),
+                "found": tidaler_installs(),
+                "fixes": fixes,
+            }
+            if not tidaler_status["installed"]:
+                fixes.append(
+                    "Run `sh tools/setup-tidaler.sh` to install the Tidaler CLI into "
+                    ".venv-tidaler. An existing GUI app or PATH install keeps its login; "
+                    "they share ~/.config/tidaler."
+                )
             if tidaler_status["installed"]:
                 try:
                     version = subprocess.run(
@@ -402,18 +433,23 @@ def main(argv: list[str] | None = None) -> int:
                     tidaler_status["version"] = version.stdout.strip().splitlines()[-1:]
                 except (OSError, subprocess.TimeoutExpired):
                     tidaler_status["version"] = "unknown"
-                try:
-                    settings = TidalerSettings.load()
-                    tidaler_status["track_id_in_filenames"] = "{track_id}" in settings.format_track
-                    tidaler_status["quality_audio"] = settings.quality_audio
-                    tidaler_status["lossless"] = settings.lossless
-                    if not settings.lossless:
-                        tidaler_status["fix"] = QUALITY_FIX
-                    tidaler_status["session"] = settings.token_state()
-                    tidaler_status["tracks_dir"] = str(settings.tracks_dir)
-                except SyncError as exc:
-                    tidaler_status["settings"] = str(exc)
-                tidaler_status["gui_running"] = gui_running(_ps_output())
+            try:
+                settings = TidalerSettings.load()
+                tidaler_status["track_id_in_filenames"] = "{track_id}" in settings.format_track
+                if not tidaler_status["track_id_in_filenames"]:
+                    fixes.append(
+                        "Run `.venv-tidaler/bin/tidaler cfg format_track "
+                        '"Tracks/{artist_name} - {track_title}{track_explicit} [{track_id}]"`.'
+                    )
+                tidaler_status["quality_audio"] = settings.quality_audio
+                tidaler_status["lossless"] = settings.lossless
+                if not settings.lossless:
+                    fixes.append(QUALITY_FIX)
+                tidaler_status["session"] = settings.token_state()
+                tidaler_status["tracks_dir"] = str(settings.tracks_dir)
+            except SyncError as exc:
+                tidaler_status["settings"] = str(exc)
+            tidaler_status["gui_running"] = gui_running(_ps_output())
             tidaler_status["ffmpeg"] = shutil.which(config.ffmpeg_bin) or (
                 config.ffmpeg_bin if Path(config.ffmpeg_bin).is_file() else None
             )
@@ -429,6 +465,13 @@ def main(argv: list[str] | None = None) -> int:
                         "mapped_playlists": len(config.playlists),
                         "tidal_auth": config.tidal_auth,
                         "live_api_access": "not_checked",
+                        "music_app": {
+                            "folders_confirmed": music_folders_confirmed(
+                                config.data_dir / "ledger.sqlite3"
+                            ),
+                            "note": "Only needed if final playlists live in Music.app. "
+                            "rekordbox-only people use `run --no-music`.",
+                        },
                         "tidaler": tidaler_status,
                     },
                     indent=2,

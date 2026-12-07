@@ -66,6 +66,42 @@ def test_config_errors_name_the_offending_setting(tmp_path, content, hint):
         Config.load(path)
 
 
+def test_run_accepts_no_music_flag():
+    args = parser().parse_args(["run", "--no-music", "--apply-download"])
+    assert args.no_music and args.apply_download and not args.apply_music
+    assert not parser().parse_args(["run"]).no_music
+
+
+def test_doctor_finds_existing_tidaler_without_our_venv(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    (tmp_path / "xdg" / "tidaler").mkdir(parents=True)
+    (tmp_path / "xdg" / "tidaler" / "settings.json").write_text(
+        json.dumps(
+            {
+                "download_base_path": "~/download",
+                "format_track": "Tracks/{track_title}",
+                "quality_audio": "HI_RES_LOSSLESS",
+            }
+        )
+    )
+    (tmp_path / "xdg" / "tidaler" / "token.json").write_text("{}")
+    path = tmp_path / "config.yaml"
+    path.write_text("playlists: {}\n")
+    main(["--config", str(path), "doctor"])
+    result = json.loads(capsys.readouterr().out)
+    tidaler = result["tidaler"]
+    assert tidaler["installed"] is False
+    assert any("setup-tidaler.sh" in f for f in tidaler["fixes"])
+    assert any("format_track" in f for f in tidaler["fixes"])
+    assert tidaler["found"]["settings_present"] is True
+    assert tidaler["found"]["session_present"] is True
+    assert tidaler["found"]["config_dir"] == str(tmp_path / "xdg" / "tidaler")
+    assert tidaler["lossless"] is True
+    assert tidaler["session"] == "present"
+    assert result["music_app"]["folders_confirmed"] is False
+    assert not (tmp_path / "data").exists()
+
+
 def test_doctor_reports_tidaler_quality(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     (tmp_path / "xdg" / "tidaler").mkdir(parents=True)
@@ -82,7 +118,7 @@ def test_doctor_reports_tidaler_quality(tmp_path, monkeypatch, capsys):
     assert result["tidaler"]["quality_audio"] == "HIGH"
     assert result["tidaler"]["lossless"] is False
     assert result["tidaler"]["track_id_in_filenames"] is False
-    assert "quality_audio HI_RES_LOSSLESS" in result["tidaler"]["fix"]
+    assert any("quality_audio HI_RES_LOSSLESS" in f for f in result["tidaler"]["fixes"])
 
 
 def test_no_apply_command():

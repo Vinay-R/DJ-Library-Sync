@@ -5,7 +5,13 @@ import json
 import pytest
 
 from dj_sync.errors import ApiError, SyncError
-from dj_sync.orchestrate import STAGE_ORDER, run_stages, write_run_report
+from dj_sync.orchestrate import (
+    MUSIC_STAGES,
+    STAGE_ORDER,
+    run_stages,
+    select_stages,
+    write_run_report,
+)
 
 
 def test_stage_order_puts_music_index_before_downloads_and_apply_last():
@@ -13,6 +19,14 @@ def test_stage_order_puts_music_index_before_downloads_and_apply_last():
     assert STAGE_ORDER.index("local") < STAGE_ORDER.index("music_index")
     assert STAGE_ORDER[-1] == "music_apply"
     assert STAGE_ORDER[0] == "spotify_sync"
+
+
+def test_no_music_drops_every_music_stage_and_keeps_the_order():
+    stages = [(name, dict) for name in STAGE_ORDER]
+    kept = [name for name, _ in select_stages(stages, no_music=True)]
+    assert kept == ["spotify_sync", "tidal_sync", "local", "download"]
+    assert not MUSIC_STAGES & set(kept)
+    assert [name for name, _ in select_stages(stages, no_music=False)] == list(STAGE_ORDER)
 
 
 def test_soft_issues_continue_and_hard_errors_stop():
