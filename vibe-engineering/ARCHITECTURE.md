@@ -92,7 +92,7 @@ built page), `backups/` (ledger before v6; Music.app playlist exports before fir
 
 | Command | Writes? | Purpose |
 |---|---|---|
-| `doctor` | no | Config, credentials present, Tidaler/ffmpeg/GUI/session checks |
+| `doctor` | no | Config, credentials present, Tidaler/ffmpeg/GUI/session checks; `paths` (folders exist), `tidaler.found` (GUI app, CLI, settings, login), `tidaler.fixes`, `music_app.folders_confirmed` |
 | `auth spotify` / `auth tidal [--user\|--write]` | tokens | Browser OAuth; `--write` = TIDAL playlist scope |
 | `playlists` | no | Discovery + mapping worksheet `data/playlist-mapping-worksheet.yaml` |
 | `sync --playlist ID [--full]` / `sync --mapped [--retry-review]` | ledger | Read-only Spotify read + TIDAL catalog matching |
@@ -102,14 +102,17 @@ built page), `backups/` (ledger before v6; Music.app playlist exports before fir
 | `local scan [--dir P]` / `local match` | ledger | Read-only tag index; on-disk detection |
 | `music index [--confirm-folders]` / `music report` | ledger | Read-only Music.app index; reconciliation report |
 | `download [--apply] [--limit N] [--only IDS]` | disk | Plan, run Tidaler, verify, convert |
-| `convert` | disk | FLAC → AIFF only |
+| `convert` | disk | FLAC → `output_format` only; deletes tool-downloaded FLACs after readback when `delete_originals` |
+| `songs` | report file | Per-song ready / in progress / can't download + reason; reprints `tell_the_person` |
+| `rekordbox export [--out P]` | XML file | DJ_PLAYLISTS XML of every mapped playlist (files on disk only); rekordbox imports it |
 | `music apply [--apply] [--archive-imported] [--playlist ID] [--max-writes N]` | Music.app | Place tracks; ramp limits for careful runs; hands each import's cover to Music.app |
 | `music artwork [--apply] [--limit N]` | library files (cover frame only) + Music.app | Repair covers of earlier imports |
-| `run [--apply-tidal] [--apply-download] [--apply-music] [--archive-imported] [--limit N]` | per flag | All stages in order (see § Pipeline order) |
+| `run [--apply-tidal] [--apply-download] [--apply-music] [--archive-imported] [--limit N] [--no-music] [--rekordbox-xml]` | per flag | All stages in order (see § Pipeline order); ends with `tell_the_person` |
 
 ### Pipeline order
 
-`spotify_sync → tidal_sync → local → music_index → download → music_report → music_apply`.
+`spotify_sync → tidal_sync → local → music_index → download → music_report → music_apply → rekordbox_export`.
+`--no-music` drops the Music.app stages; `rekordbox_export` runs only with `--rekordbox-xml`.
 Owned recordings are known (disk + Music.app) before anything is downloaded; placement is last.
 Soft outcomes (deferred playlist, failed download, skipped playlist) continue with exit 2;
 exceptions stop the run and skip later stages.
@@ -126,7 +129,10 @@ exceptions stop the run and skip later stages.
 
 `config.yaml` keys: `data_dir`, `country_code` (US), `tidal_auth`, `request_interval` (0.5 s),
 `playlists` (48 Spotify ID → `DJ`/`Vibes`), `music_dirs` (`~/Music/Music/iTunes`),
-`tidaler_bin`, `aiff_dir` (`~/Music/Tidal-DL/AIFF`), `download_limit` (50), `ffmpeg_bin`.
+`tidaler_bin`, `aiff_dir` (`~/Music/Tidal-DL/AIFF`; holds whatever `output_format` writes), `download_limit` (50),
+`ffmpeg_bin`, `output_format` (`aiff` | `wav` | `alac` → `.m4a` | `flac`; default `aiff`),
+`delete_originals` (bool, default `false`), `rekordbox_xml` (default `data/rekordbox/rekordbox.xml`).
+Playlist keys may be IDs, `spotify:playlist:` URIs or `open.spotify.com` links.
 Tidaler's own settings: download path `~/Music/Tidal-DL/FLAC ` (trailing space,
 read verbatim), `format_track` ends in `[{track_id}]`, `quality_audio` HI_RES_LOSSLESS (the
 tool reads it, `doctor` reports it, and `download --apply` refuses lossy values because only
@@ -154,7 +160,8 @@ each step read back, and a repeat run showing zero writes.
 
 ### Process & scope
 
-- **Commits:** one per phase, local only, on `main`. **Never push without explicit user go-ahead** (no remote is configured).
+- **Commits:** one per phase. Since 2026-12 the repo is on GitHub (`Vinay-R/DJ-Library-Sync`); work lands through a branch + PR. **Never push without explicit user go-ahead.**
+- **Two audiences:** fresh installs on other people's Macs follow `../CLAUDE.md` + the README agent guide; this folder is for maintaining the user's own install. A setup change updates README + CLAUDE.md (2026-12-07).
 - **One agent session per working tree.**
 - **User approval per write surface.** New kinds of writes (removals, retagging, rekordbox) need an explicit, scoped yes. The 2026-10-14 removal of two doubled entries and the 2026-10-16 deletion of 5 legacy playlists were one-offs by the user's instruction, not features.
 - **Ramp live writes:** `--only`, `--limit`, `--playlist`, `--max-writes` exist for this.
@@ -165,6 +172,8 @@ each step read back, and a repeat run showing zero writes.
 - Spotify sometimes returns lowercase or hyphenated ISRCs; TIDAL rejects them (HTTP 400) — normalise at both boundaries (2026-10-08).
 - Spotify "(with A & B)" credits are stripped like "feat." only when they name credited artists; "(Prod. …)" credits are stripped too (2026-10-08, 2026-10-13).
 - Popularity, label and audio features (BPM/key) are not available from the API; `added_at` per playlist entry is, but is not stored (2026-10-15).
+- Development Mode apps need the app owner on Spotify Premium (since 2026-02) and allow 5 users; a free account can't finish setup (2026-12-07).
+- A 403 on a playlist means the person doesn't own it; the worksheet lists these separately (2026-12-07).
 
 ### TIDAL and Tidaler
 
@@ -173,12 +182,23 @@ each step read back, and a repeat run showing zero writes.
 - Tidaler's `skip_existing` checks one path in its own folder only; the ledger is the real dedupe (2026-10-13).
 - Some TIDAL tracks report "Media not found" when withdrawn; they become `unavailable` and are never retried (2026-10-14).
 - `pgrep -f tidaler` matches the agent's own shell; detect the GUI by its bundle path (2026-10-13).
+- Tidaler defaults to `quality_audio=HIGH` (320 kbps AAC) into `~/download`; lossy files never convert, so `download --apply` refuses until it is LOSSLESS/HI_RES_LOSSLESS. The CLI and the GUI app share `~/.config/tidaler`, so an existing GUI login carries over (2026-12-07).
+- Tidaler needs Python 3.12/3.13; macOS's `python3` is 3.9 — `tools/setup-tidaler.sh` looks for Homebrew's (2026-12-07).
+- A new TIDAL developer app may end user login on an "error 1002" page; only the TIDAL mirrors need that login, everything else works on client credentials (2026-12-07).
 
 ### Local files and conversion
 
 - mutagen cannot parse ~133 library files (mostly AIFF); they are indexed by `Artist/Album/NN Title` path and count as `possibly_found` (2026-10-13).
 - ffmpeg's AIFF muxer drops or renames tags (`ISRC` → `TXXX`); tags are written by our code and read back. ffmpeg decodes 24-bit FLAC as s32, so bit depth comes from the FLAC header (2026-10-13).
 - TIDAL occasionally serves 32-bit FLAC; it is reduced to 24-bit AIFF, verified by length (2026-10-14).
+- `possibly_found` tracks (unparseable local files that look like a match) are never downloaded; `songs` reports them as "maybe already in your library", not as waiting (2026-12-07).
+- Music.app can't import FLAC: `music apply` refuses `output_format: flac`; FLAC output is for rekordbox-only installs. Cover repair rewrites AIFFs only (2026-12-07).
+- With `delete_originals`, order is: commit `converted`, then unlink, then NULL `flac_path`; a crash in between leaves a FLAC, never a lost track (2026-12-07).
+
+### rekordbox
+
+- Reached only through the XML bridge (Preferences → Advanced → Database → rekordbox xml); `master.db` is never touched. The import adds tracks but does not update tracks already in rekordbox's collection (2026-10-15, 2026-12-07).
+- Not yet verified live: no real rekordbox has imported the export (2026-12-09).
 
 ### Music.app scripting
 

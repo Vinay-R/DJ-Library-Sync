@@ -10,6 +10,12 @@
 > Authors: `owner` = the user decided; `claude` / `codex` = the agent decided within scope.
 > Entries dated before 2026-10-15 were written retroactively from the worklogs and git history.
 
+## 2026-12-07 — Fresh installs are guided by CLAUDE.md and the README agent guide, never by vibe-engineering (owner)
+
+- **Decision:** `CLAUDE.md` first asks the agent which situation it is in. Fresh install → the README "Setup guide for AI agents" only, opening with a verbatim 5-question briefing, then one question at a time, messages under 60 words, no JSON or logs. Maintenance → STATUS, ARCHITECTURE, decisions INDEX. Setup choices the person owns (Music.app or rekordbox, folders, format, deleting FLACs, DJ/Vibes groups) are asked, never guessed.
+- **Why:** A friend's fresh install failed: their agent read this folder, took the user's 48 playlists and paths as its own state, and never surfaced the prerequisites (Spotify Premium, lossless Tidaler quality, Python 3.12+). Rejected: one combined doc (the history drowns the setup steps); asking everything one question at a time (too many round-trips before step 1).
+- **Consequences:** Two audiences, two entry points. A setup change must update README + CLAUDE.md; a maintenance change must update this folder. Everything the agent tells the person comes from tool output written for a person (`tell_the_person`, `doctor` fixes), so new failure modes need a plain one-line message.
+
 ## 2026-12-07 — Output format is a choice (aiff/wav/alac/flac); deleting downloaded FLACs is opt-in (owner)
 
 - **Decision:** `output_format` picks the container the converter writes (default `aiff`); every format gets the same tags, cover, TIDAL URL and ISRC, and the same readback (ISRC + TIDAL ID from the file, decoded-audio checksum unless resampled). `flac` at an acceptable depth and rate is a byte copy. `delete_originals` (default `false`) deletes a FLAC only when the tool downloaded it, it sits directly in Tidaler's tracks folder, and its converted copy passed readback.
