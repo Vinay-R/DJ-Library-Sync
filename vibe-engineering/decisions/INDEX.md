@@ -9,6 +9,7 @@
 
 | Date | Area | Status | Summary | File |
 |---|---|---|---|---|
+| 2026-12-07 | process | active | Fresh installs follow CLAUDE.md + README agent guide (briefing, short messages), not this folder | DECISIONS.md |
 | 2026-12-07 | conversion | active | Output format choice aiff/wav/alac/flac; deleting downloaded FLACs is opt-in, after readback | DECISIONS.md |
 | 2026-12-07 | process | active | Runs end with per-song status: ready / in progress / can't download + plain reason | DECISIONS.md |
 | 2026-12-07 | rekordbox | active | rekordbox-only installs: `rekordbox export` writes a DJ_PLAYLISTS XML; rekordbox imports it; no master.db writes | DECISIONS.md |

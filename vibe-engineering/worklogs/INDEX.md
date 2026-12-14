@@ -17,3 +17,4 @@
 | 2026-10-16 | [2026-10-16-claude-legacy-playlist-cleanup.md](2026-10-16-claude-legacy-playlist-cleanup.md) | Folder renamed; 5 legacy DJ playlists merged (+21 tracks) and deleted |
 | 2026-10-20 | [2026-10-20-claude-festival-set-and-usb-read.md](2026-10-20-claude-festival-set-and-usb-read.md) | USB read (out of space; 83 unreferenced files); Summer Festival ‘26 copied into Sets |
 | 2026-11-04 | [2026-11-04-claude-energy-ratings.md](2026-11-04-claude-energy-ratings.md) | Energy stars: audio analysis, per-playlist guesses, rating page |
+| 2026-12-09 | [2026-12-09-claude-fresh-install-rekordbox-formats.md](2026-12-09-claude-fresh-install-rekordbox-formats.md) | Friend's failed setup diagnosed; CLAUDE.md + README agent guide; rekordbox XML; output formats; opt-in FLAC deletion; per-song status; PR #1 merged |

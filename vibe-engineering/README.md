@@ -12,13 +12,14 @@ git history; the SessionStart hook (`.claude/hooks/session-start.sh`), the check
 **not installed**. Until they are, start a session by reading STATUS → ARCHITECTURE invariants
 → the newest rows of `decisions/INDEX.md`, and check sizes by hand. The older `../docs/`
 folder is the Codex-era record (Phase 0 research, validation log, handoff) and is not
-maintained any more.
+maintained any more. A fresh install on someone else's Mac never reads this folder:
+`../CLAUDE.md` routes that agent to the main README's setup guide (DECISIONS 2026-12-07).
 
 ## What is here now
 
 - `STATUS.md` — live state, milestones, open items, next steps.
 - `ARCHITECTURE.md` — invariants, stack, layout, data model, commands, environment, gotchas.
-- `DECISIONS.md` + `decisions/INDEX.md` — 32 decisions (retroactive ones marked).
+- `DECISIONS.md` + `decisions/INDEX.md` — 36 decisions (retroactive ones marked).
 - `worklogs/` — one file per session since 2026-10-08.
 - `plans/2026-10-13-acquisition-plan.md` — the approved Tidaler → AIFF → Music.app plan.
 - `reference/` — Tidaler interface notes; Music.app scripting facts and quirks.
