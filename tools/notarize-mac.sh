@@ -41,3 +41,4 @@ if command -v syspolicy_check >/dev/null; then
 fi
 mv "$work/$name" "dist/notarized/$name"
 shasum -a 256 "dist/notarized/$name"
+sh tools/update-feed.sh

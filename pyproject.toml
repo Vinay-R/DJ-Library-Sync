@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dj-library-sync"
-version = "0.1.3"
+version = "0.1.4"
 description = "Read-only Spotify to TIDAL recording matcher with a SQLite ledger"
 requires-python = ">=3.11"
 dependencies = ["httpx>=0.28,<0.29", "mutagen>=1.47,<2", "python-dotenv>=1.1,<2", "PyYAML>=6,<7"]

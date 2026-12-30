@@ -17,7 +17,7 @@ from .config import DESTINATIONS
 from .db import Ledger
 from .storage import atomic_text
 
-PRODUCT = {"Name": "DJ Library Sync", "Version": "0.1.3", "Company": ""}
+PRODUCT = {"Name": "DJ Library Sync", "Version": "0.1.4", "Company": ""}
 KINDS = {
     ".aiff": "AIFF File",
     ".aif": "AIFF File",

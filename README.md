@@ -4,7 +4,7 @@ DJ Library Sync is a **standalone Mac app** that turns your Spotify playlists in
 DJ library in Music or rekordbox. Choose your folders, preview changes and sync
 playlists to TIDAL from one window.
 
-**[Download DJ Library Sync for Mac](https://github.com/Vinay-R/DJ-Library-Sync/releases/latest/download/DJ-Library-Sync-arm64.zip)** · Apple silicon (M-series) · [Release notes](https://github.com/Vinay-R/DJ-Library-Sync/releases/latest)
+**[Download DJ Library Sync for Mac](https://github.com/Vinay-R/DJ-Library-Sync/releases/latest/download/DJ-Library-Sync-arm64.zip)** · Apple silicon (M-series), macOS 12 or later · [Release notes](https://github.com/Vinay-R/DJ-Library-Sync/releases/latest)
 
 ## Install on your Mac
 
@@ -12,8 +12,14 @@ playlists to TIDAL from one window.
 2. Drag **DJ Library Sync** into **Applications**.
 3. Open **Applications** and double-click **DJ Library Sync**. If macOS asks you to confirm, click **Open**.
 
-**Updating from an earlier version?** Quit DJ Library Sync, then replace the old app
-in Applications. Your saved settings and playlist assignments stay on this Mac.
+**Already using v0.1.3 or earlier?** Quit the app, follow the steps above one last time
+and choose **Replace**. Your settings and playlist assignments stay on this Mac.
+
+**Automatic updates** are on by default from v0.1.4. While open, the app checks
+GitHub about once a day, downloads signed updates in the background and installs
+them when you quit. Let any active sync finish before quitting. If macOS asks for
+permission, approve the update. You can also choose **DJ Library Sync → Check for
+Updates…** or turn off **Update Automatically** in the same menu.
 
 Apple has notarized this signed app. You don’t need Terminal or a coding agent.
 Setup and sync run in the app. Only Spotify and TIDAL sign-in and consent open
@@ -104,10 +110,23 @@ sh tools/build-mac.sh
 ```
 
 The local build and architecture-specific ZIP in `dist/` are ad hoc signed for testing.
+Only Developer ID builds include the [Sparkle updater](https://sparkle-project.org/).
 
 ### Signed release for sharing
 
+Build on Apple silicon. Use a Python 3.12 or 3.13 distribution whose bundled libraries
+also support the minimum macOS release in `tools/build-mac.sh`. The v0.1.4 release
+uses a standalone arm64 Python 3.12.16 runtime.
+
 Use a Mac with a Developer ID Application certificate and its private key in Keychain.
+The official release also requires the original Sparkle signing key in the login
+Keychain under the account `com.vinayr.djlibrarysync`. Keep a secure backup of that
+key. Only its public half belongs in `tools/sparkle-public-key.txt`. Never replace it
+as part of a routine version bump. Forks must use their own bundle ID, feed URL and
+signing key before distributing builds.
+
+Bump the version in `pyproject.toml` and `src/dj_sync/rekordbox.py` and run the tests.
+The build downloads a pinned Sparkle distribution and checks its SHA-256.
 Set up a Keychain profile with `xcrun notarytool store-credentials` if needed.
 Set `SIGN_IDENTITY` to the certificate's SHA-1 fingerprint and `NOTARY_PROFILE` to
 the profile name. Export both variables, then run the following from the checkout.
@@ -118,10 +137,19 @@ sh tools/notarize-mac.sh
 ```
 
 The second script submits the signed ZIP in `dist/signed/` to Apple, waits for acceptance,
-attaches the ticket to the app and verifies a fresh extraction. Share only the resulting
-ZIP in `dist/notarized/`. The submission and review log stay under `build/notary/`.
+attaches the ticket to the app and verifies a fresh extraction. It then runs
+`sh tools/update-feed.sh` to sign and verify the final ZIP and `appcast.xml`.
+If Keychain access was interrupted, rerun that last script without rebuilding.
+The submission and review log stay under `build/notary/`.
 If the wait times out, pass the submission UUID to `sh tools/notarize-mac.sh` to resume
 without rebuilding. Each new build needs a fresh submission.
+
+After committing and pushing the release sources, write the release notes in
+`build/notes.md` and run `sh tools/publish-mac.sh build/notes.md`. The script checks
+the version, signatures and checksum before publishing the ZIP, SHA-256 and signed
+feed together as a stable GitHub release. Keep all three assets on every latest
+release. Existing installations use `releases/latest/download/appcast.xml` and
+the feed points to the version-specific ZIP. A ZIP-only release breaks update checks.
 
 </details>
 

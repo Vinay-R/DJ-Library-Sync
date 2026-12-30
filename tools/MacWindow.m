@@ -2,6 +2,9 @@
 // cross this boundary. The web page has no native scripting bridge.
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
+#ifdef DJ_SPARKLE
+#import <Sparkle/Sparkle.h>
+#endif
 
 typedef int (*DJCanClose)(void);
 
@@ -11,6 +14,10 @@ typedef int (*DJCanClose)(void);
 @property(nonatomic, strong) WKWebView *view;
 @property(nonatomic, copy) NSURL *startURL;
 @property(nonatomic) DJCanClose canClose;
+#ifdef DJ_SPARKLE
+@property(nonatomic, strong) SPUStandardUpdaterController *updates;
+- (void)toggleUpdates:(NSMenuItem *)sender;
+#endif
 @end
 
 static NSMenu *submenu(NSMenu *bar, NSString *title) {
@@ -19,10 +26,16 @@ static NSMenu *submenu(NSMenu *bar, NSString *title) {
     return item.submenu;
 }
 
-static void installMenus(void) {
+static void installMenus(DJWindow *controller) {
     NSMenu *bar = [NSMenu new];
     NSMenu *app = submenu(bar, @"DJ Library Sync");
     [app addItemWithTitle:@"About DJ Library Sync" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+#ifdef DJ_SPARKLE
+    [app addItemWithTitle:@"Check for Updates…" action:@selector(checkForUpdates:)
+            keyEquivalent:@""].target = controller.updates;
+    [app addItemWithTitle:@"Update Automatically" action:@selector(toggleUpdates:)
+            keyEquivalent:@""].target = controller;
+#endif
     [app addItem:[NSMenuItem separatorItem]];
     [app addItemWithTitle:@"Hide DJ Library Sync" action:@selector(hide:) keyEquivalent:@"h"];
     [app addItemWithTitle:@"Quit DJ Library Sync" action:@selector(terminate:) keyEquivalent:@"q"];
@@ -54,7 +67,12 @@ static void stopWindow(void) {
 @implementation DJWindow
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
-    installMenus();
+#ifdef DJ_SPARKLE
+    // Only the main app starts an update cycle, never a background CLI worker.
+    self.updates = [[SPUStandardUpdaterController alloc] initWithUpdaterDelegate:nil
+                                                            userDriverDelegate:nil];
+#endif
+    installMenus(self);
     NSRect screen = NSScreen.mainScreen.visibleFrame;
     NSRect rect = NSMakeRect(0, 0, MIN(1160, screen.size.width - 36),
                                   MIN(820, screen.size.height - 70));
@@ -128,6 +146,24 @@ static void stopWindow(void) {
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
     [self showLoadError];
 }
+
+#ifdef DJ_SPARKLE
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    if (item.action == @selector(toggleUpdates:)) {
+        SPUUpdater *updater = self.updates.updater;
+        item.state = (updater.automaticallyChecksForUpdates && updater.automaticallyDownloadsUpdates)
+            ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+    return YES;
+}
+
+- (void)toggleUpdates:(NSMenuItem *)sender {
+    BOOL enabled = sender.state != NSControlStateValueOn;
+    SPUUpdater *updater = self.updates.updater;
+    updater.automaticallyChecksForUpdates = enabled;
+    updater.automaticallyDownloadsUpdates = enabled;
+}
+#endif
 
 - (BOOL)windowShouldClose:(NSWindow *)window {
     if (window.attachedSheet) return NO;
