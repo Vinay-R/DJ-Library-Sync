@@ -13,11 +13,12 @@ from xml.etree import ElementTree as ET
 
 import mutagen
 
+from . import __version__
 from .config import DESTINATIONS
 from .db import Ledger
 from .storage import atomic_text
 
-PRODUCT = {"Name": "DJ Library Sync", "Version": "0.1.4", "Company": ""}
+PRODUCT = {"Name": "DJ Library Sync", "Version": __version__, "Company": ""}
 KINDS = {
     ".aiff": "AIFF File",
     ".aif": "AIFF File",

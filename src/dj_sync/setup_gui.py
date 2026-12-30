@@ -16,6 +16,7 @@ from typing import Any
 import yaml
 from dotenv import dotenv_values
 
+from . import __version__
 from . import desktop_audio as audio
 from . import desktop_workflow as workflow
 from .acquire import TidalerSettings
@@ -189,6 +190,7 @@ class Setup:
         )
         return {
             "nativeWindow": FROZEN,
+            "appVersion": __version__,
             "config": {
                 "library": raw.get(
                     "library", "rekordbox" if c.output_format == "flac" else "music"

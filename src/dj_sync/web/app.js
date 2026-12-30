@@ -678,6 +678,7 @@ function setPath(id, v) {
 }
 function modal() {
   $("#modal").innerHTML = `<h2 id="modal-title">Setup help</h2>
+  <small>DJ Library Sync v${esc(state.appVersion)}</small>
   <p>Use Spotify Premium and a TIDAL account for catalog matching. Each person creates their own developer apps. Only you approve logins.</p>
   <p>Continue from File storage saves your settings on this Mac. You can revisit any step, or skip account setup while you choose folders.</p>
   <p>Use + Add folder in Your library to organize playlists into more folders. In Music, create each playlist folder with the same name. In rekordbox, import the XML after export.</p>

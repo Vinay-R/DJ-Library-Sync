@@ -1,5 +1,6 @@
 """Exercise the bundle's launch and shutdown paths without opening any windows."""
 
+import tomllib
 from pathlib import Path
 from unittest.mock import Mock
 from urllib.parse import urldefrag
@@ -38,6 +39,8 @@ def test_own_window_keeps_setup_alive_and_quits_from_help(native):
             headers = {"Origin": origin.rstrip("/"), "X-Setup": secret}
             state = client.post("/api", headers=headers, json={"action": "state"}).json()
             assert state["nativeWindow"] is True
+            metadata = Path(__file__).parents[1] / "pyproject.toml"
+            assert state["appVersion"] == tomllib.loads(metadata.read_text())["project"]["version"]
             assert client.post("/api", headers=headers, json={"action": "quit"}).is_success
 
     native.DJRunWindow.side_effect = run

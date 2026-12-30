@@ -19,7 +19,8 @@ and choose **Replace**. Your settings and playlist assignments stay on this Mac.
 GitHub about once a day, downloads signed updates in the background and installs
 them when you quit. Let any active sync finish before quitting. If macOS asks for
 permission, approve the update. You can also choose **DJ Library Sync → Check for
-Updates…** or turn off **Update Automatically** in the same menu.
+Updates…** or turn off **Update Automatically** in the same menu. From v0.1.5,
+open **Setup help** to see the installed version.
 
 Apple has notarized this signed app. You don’t need Terminal or a coding agent.
 Setup and sync run in the app. Only Spotify and TIDAL sign-in and consent open
@@ -115,7 +116,7 @@ Only Developer ID builds include the [Sparkle updater](https://sparkle-project.o
 ### Signed release for sharing
 
 Build on Apple silicon. Use a Python 3.12 or 3.13 distribution whose bundled libraries
-also support the minimum macOS release in `tools/build-mac.sh`. The v0.1.4 release
+also support the minimum macOS release in `tools/build-mac.sh`. The v0.1.5 release
 uses a standalone arm64 Python 3.12.16 runtime.
 
 Use a Mac with a Developer ID Application certificate and its private key in Keychain.
@@ -125,7 +126,7 @@ key. Only its public half belongs in `tools/sparkle-public-key.txt`. Never repla
 as part of a routine version bump. Forks must use their own bundle ID, feed URL and
 signing key before distributing builds.
 
-Bump the version in `pyproject.toml` and `src/dj_sync/rekordbox.py` and run the tests.
+Bump the version in `pyproject.toml` and `src/dj_sync/__init__.py` and run the tests.
 The build downloads a pinned Sparkle distribution and checks its SHA-256.
 Set up a Keychain profile with `xcrun notarytool store-credentials` if needed.
 Set `SIGN_IDENTITY` to the certificate's SHA-1 fingerprint and `NOTARY_PROFILE` to
