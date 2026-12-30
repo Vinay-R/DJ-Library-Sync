@@ -711,3 +711,57 @@ def test_convert_command_works_without_tidaler_settings(
     cfg.write_text(f"playlists: {{}}\naiff_dir: {tmp_path / 'Out'}\nffmpeg_bin: {FFMPEG}\n")
     result = convert(ledger, Config.load(cfg))
     assert result["converted"] == 1 and result["originals_deleted"] == 0
+
+
+def test_desktop_run_previews_rechecks_and_converts_synthetic_audio(
+    tmp_path, source, target, tidaler, monkeypatch, capsys
+):
+    from test_full_sync import SpotifyStub, one_track_snapshot
+
+    from dj_sync import cli, desktop_workflow
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    pid = "A" * 22
+    snap = one_track_snapshot(short_source(source), playlist=pid)
+    spotify = SpotifyStub({pid: snap})
+    monkeypatch.setattr(cli, "SpotifyClient", lambda *_: spotify)
+    monkeypatch.setattr(cli, "TidalClient", lambda *_: Catalog(target))
+    monkeypatch.setattr(cli, "TokenProvider", lambda *_: None)
+    monkeypatch.setattr(
+        cli, "verify_downloads", lambda *args: verify_downloads(*args, quiet_seconds=0)
+    )
+    tidaler.behave(produce=produce(snap.items))
+    raw = {
+        "music_dirs": [str(tmp_path / "library")],
+        "library": "rekordbox",
+        "playlists": {pid: "DJ"},
+        "tidaler_bin": str(tidaler.bin),
+        "originals_dir": str(tidaler.settings_.download_base_path),
+        "aiff_dir": str(tmp_path / "finished"),
+        "delete_originals": True,
+    }
+    (tmp_path / "library").mkdir()
+    config = tmp_path / "config.yaml"
+    config.write_text(json.dumps(raw))
+    c = cli.Config.load(config)
+
+    def run(approved=None):
+        cli.main(desktop_workflow.arguments(c, False, approved))
+        return json.loads(capsys.readouterr().out)
+
+    preview = run()
+    assert not preview["errors"], preview
+    assert preview["reviewed"]["queue"] == ["Artist — Night Drive - Extended Mix"]
+    assert not tidaler.tracks_dir.exists() and not c.rekordbox_xml.exists()
+    changed = run({**preview["reviewed"], "files_id": "stale"})
+    assert "queue changed" in changed["errors"]["download"]
+    assert not tidaler.tracks_dir.exists() and not c.rekordbox_xml.exists()
+    changed = run({**preview["reviewed"], "input_id": "stale"})
+    assert "playlists changed" in changed["errors"]["spotify_sync"]
+    assert not tidaler.tracks_dir.exists() and not c.rekordbox_xml.exists()
+    result = run(preview["reviewed"])
+    assert result["exit_code"] == 0, result
+    assert result["summaries"]["download"]["converted"] == 1
+    assert c.rekordbox_xml.is_file() and ".aiff" in c.rekordbox_xml.read_text()
+    assert list(tidaler.tracks_dir.glob("*.flac"))

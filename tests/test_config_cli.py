@@ -73,6 +73,7 @@ def test_run_accepts_no_music_flag():
 
 
 def test_doctor_finds_existing_tidaler_without_our_venv(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     (tmp_path / "xdg" / "tidaler").mkdir(parents=True)
     (tmp_path / "xdg" / "tidaler" / "settings.json").write_text(

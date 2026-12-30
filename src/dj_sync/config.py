@@ -1,6 +1,6 @@
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -28,6 +28,9 @@ KEYS = {
     "rekordbox_xml",
     "output_format",
     "delete_originals",
+    "destinations",
+    "library",
+    "originals_dir",
 }
 
 
@@ -46,6 +49,9 @@ class Config:
     rekordbox_xml: Path = Path("data/rekordbox/rekordbox.xml")
     output_format: str = "aiff"
     delete_originals: bool = False
+    destinations: dict[str, str] = field(default_factory=DESTINATIONS.copy)
+    library: str = "music"
+    originals_dir: Path = Path("~/Music/Tidal-DL/FLAC").expanduser()
 
     @classmethod
     def load(cls, path: Path) -> "Config":
@@ -56,6 +62,10 @@ class Config:
             raw: Any = yaml.safe_load(path.read_text()) or {}
         except yaml.YAMLError as exc:
             raise SyncError(f"Invalid config: {path} is not valid YAML.") from exc
+        return cls.parse(raw, path)
+
+    @classmethod
+    def parse(cls, raw: Any, path: Path) -> "Config":
         if not isinstance(raw, dict):
             raise SyncError(f"Invalid config: {path} must be a YAML mapping of key: value lines.")
         unknown = set(raw) - KEYS
@@ -89,6 +99,30 @@ class Config:
                 raise SyncError(f"Invalid config: playlist {pid} is listed twice.")
             mappings[pid] = value
         try:
+            names = raw.get("destinations", DESTINATIONS)
+            if (
+                not isinstance(names, dict)
+                or names.keys() != DESTINATIONS.keys()
+                or any(
+                    not isinstance(n, str)
+                    or not n.strip()
+                    or n.strip() != n
+                    or len(n) > 100
+                    or not n.isprintable()
+                    or "/" in n
+                    for n in names.values()
+                )
+                or len({n.casefold() for n in names.values()}) != 2
+            ):
+                raise ValueError(
+                    "Enter two different folder names without slashes (up to 100 characters)"
+                )
+            library = raw.get("library", "music")
+            if library not in ("music", "rekordbox"):
+                raise ValueError("Choose Music or rekordbox")
+            originals = raw.get("originals_dir", "~/Music/Tidal-DL/FLAC")
+            if not isinstance(originals, str) or not originals.strip():
+                raise ValueError("Choose a folder for the originals")
             country = raw.get("country_code", "US")
             if not isinstance(country, str) or not re.fullmatch(r"[A-Z]{2}", country):
                 raise ValueError("country_code must be a two-letter code such as US or GB")
@@ -147,6 +181,9 @@ class Config:
             rekordbox_path,
             output_format,
             delete_originals,
+            dict(names),
+            library,
+            Path(originals).expanduser(),
         )
 
 

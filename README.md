@@ -1,6 +1,124 @@
 # DJ Library Sync
 
-Curate your music in Spotify only, and let this tool keep the rest in step:
+Turn your Spotify playlists into a DJ library in Music or rekordbox. The Mac app checks
+your existing files, previews changes and can also sync playlists to TIDAL.
+
+**[Download DJ Library Sync for Mac](https://github.com/Vinay-R/DJ-Library-Sync/releases/latest/download/DJ-Library-Sync-arm64.zip)** · Apple silicon (M-series) · [Release notes](https://github.com/Vinay-R/DJ-Library-Sync/releases/latest)
+
+## Install on your Mac
+
+1. Open **Downloads** and double-click **DJ-Library-Sync-arm64.zip** if your browser hasn’t already unzipped it.
+2. Drag **DJ Library Sync** into **Applications**.
+3. Open **Applications** and double-click **DJ Library Sync**. If macOS asks you to confirm, click **Open**.
+
+Apple has notarized this signed app. Setup opens in your browser and runs on your
+Mac. You don’t need Terminal, a coding agent or separate software installs.
+
+**First sync** — Have your Spotify Premium and TIDAL accounts ready. The **Accounts**
+step walks you through creating your developer apps and finding the keys. Choose which
+playlists to sync, then open **Review & sync** and click **Preview sync** before making changes.
+
+**Next time** — Open the app and go straight to **Review & sync**. Your settings stay on this Mac.
+
+<details>
+<summary><strong>Walk through all six setup steps</strong></summary>
+
+1. Choose Music or rekordbox. Name your two playlist folders. For Music, create the
+   folders using the same names in File → New → Playlist Folder.
+2. Select your existing music folders. You can use **Choose**, type a path, or create
+   new storage folders on the review screen. Scans only read existing audio.
+3. In **Accounts**, follow the numbered **Spotify** and **TIDAL** guides. Each opens
+   the developer dashboard in a new tab. Use **Copy address** for each service’s own
+   redirect URI. Paste only the Spotify Client ID. For TIDAL, paste the Client ID and
+   Client Secret from the same app. Connect each account and use **Having trouble**
+   for help with redirects, credentials and permissions. You can save settings before signing in.
+4. In **Playlists**, load Spotify playlists or paste links and choose their folders.
+   To include TIDAL mirrors, choose **Authorize TIDAL playlists**. You can preview
+   and sync them here on their own, or include them in the full sync.
+5. In **Audio files**, quit any separate Tidaler app. Choose **Set up Tidaler** if
+   shown. This updates shared Tidaler settings for the originals folder, lossless
+   quality and filenames with track IDs. Choose **Sign in to Tidaler** and finish
+   in your browser. Paste the final page address into the private Mac dialog, even
+   if the page says “Oops”. Keep that address private. This login is separate from
+   TIDAL developer access. For your own FLAC files, you can also use Finder import.
+6. In **Review & sync**, create any missing folders. For Music, check and confirm
+   both playlist folders. Select **Full sync with Tidaler and conversion** and decide
+   whether to add missing tracks to TIDAL playlists. Choose **Preview sync**.
+   Review the queue, batch limit and destinations. Only approve tracks you have
+   permission to download. **Run full sync** runs the existing `dj-sync run` command
+   with the selected destinations. Keep the app open until it finishes.
+   In Music mode, verified copies allow the app to move the corresponding staging
+   files into `imported` subfolders. In rekordbox mode, import the exported XML manually.
+
+### Tips for your next sync
+
+Clear the full sync checkbox to update Music or export XML using local tracks alone.
+macOS may ask for permission to access your folders or control Music.
+
+- Format and batch size are in **File storage**. Choose AIFF, WAV or ALAC. For
+  rekordbox, FLAC is also available. Converted audio is capped at 24-bit / 48 kHz.
+- Keep originals and finished tracks in separate folders outside one another. The
+  app preserves subfolders when importing a folder, retains originals, skips existing
+  outputs and reports filename conflicts. A batch can stop after the current file.
+- If the cloud provider cannot retrieve a file, sign in through Finder, check free
+  space and retry. If a copy was saved but conversion failed, rescan the originals.
+- If the TIDAL account cannot authorize playlist writes, skip the mirror step and
+  continue with the local workflow. After a partial update, preview again to check
+  what is still missing.
+
+The bundled Tidaler CLI shares settings and login with other Tidaler installs.
+Keep the settings directory private. The bundle stores configuration, credentials and
+the local index in `~/Library/Application Support/DJ Library Sync/`. Use **Setup help →
+Quit setup** to stop the local service. It also stops after 30 minutes of inactivity.
+
+</details>
+
+<details>
+<summary><strong>Build the Mac app from source (developers)</strong></summary>
+
+For an existing source checkout, run `.venv/bin/python -m dj_sync.setup_gui` from the
+repo root after installation. This uses that checkout’s config and .env. Saving re-formats
+config.yaml and removes YAML comments. The original CLI defaults still apply to older
+configurations without a `destinations` setting.
+
+To build the app on a Mac with Xcode command-line tools, install the project and PyInstaller
+in a local virtual environment and run the build script.
+
+```sh
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -e '.[desktop]'
+sh tools/build-mac.sh
+```
+
+The local build and architecture-specific ZIP in `dist/` are ad hoc signed for testing.
+
+### Signed release for sharing
+
+Use a Mac with a Developer ID Application certificate and its private key in Keychain.
+Set up a Keychain profile with `xcrun notarytool store-credentials` if needed.
+Set `SIGN_IDENTITY` to the certificate's SHA-1 fingerprint and `NOTARY_PROFILE` to
+the profile name. Export both variables, then run the following from the checkout.
+
+```sh
+sh tools/build-mac.sh
+sh tools/notarize-mac.sh
+```
+
+The second script submits the signed ZIP in `dist/signed/` to Apple, waits for acceptance,
+attaches the ticket to the app and verifies a fresh extraction. Share only the resulting
+ZIP in `dist/notarized/`. The submission and review log stay under `build/notary/`.
+If the wait times out, pass the submission UUID to `sh tools/notarize-mac.sh` to resume
+without rebuilding. Each new build needs a fresh submission.
+
+</details>
+
+---
+
+## Command-line workflow
+
+If you installed the Mac app, you can skip the rest of this README.
+
+Curate your music in Spotify and let the command-line tool keep the rest in step.
 
 - **TIDAL:** every Spotify playlist you map gets an unlisted mirror on TIDAL ("DJ / name" or "Vibes / name").
 - **Your files:** tracks you don't already own are downloaded with [Tidaler](https://pypi.org/project/tidaler/) from your own TIDAL subscription, then converted to the format you pick (AIFF by default; WAV, ALAC or FLAC also work; max 24-bit / 48 kHz) with tags and cover art.
@@ -15,7 +133,7 @@ It runs locally on a Mac. Nothing is hosted.
 
 ---
 
-## What you need
+### What you need for the command line
 
 | Need | Why |
 |---|---|
@@ -38,11 +156,11 @@ Create two playlist folders (File → New → Playlist Folder) named exactly:
 - `Nu DJ Vibes` (receives your playlists mapped as `DJ`)
 - `Nu Vibes Vibes` (receives your playlists mapped as `Vibes`)
 
-These names are fixed in `src/dj_sync/config.py` (`DESTINATIONS`). Change them there if you want other names.
+These are the CLI defaults. Customize them with the setup wizard or the `destinations` setting in config.yaml. After changing names, check and confirm the Music folders again.
 
 ---
 
-## Quick start (for people)
+### Command-line quick start
 
 ```sh
 brew install python@3.13 ffmpeg

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DJ Library Sync · Setup</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <aside>
+        <div class="brand">
+          <svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true">
+            <defs>
+              <linearGradient id="logo" x2="1" y2="0.65">
+                <stop stop-color="#00ceff" />
+                <stop offset=".48" stop-color="#7065fa" />
+                <stop offset="1" stop-color="#fa328d" />
+              </linearGradient>
+            </defs>
+            <rect width="40" height="40" rx="12" fill="url(#logo)" />
+            <path
+              d="M8 18v5m6-11v16m6-21v26m6-19v12m6-9v6"
+              stroke="white"
+              fill="none"
+              stroke-width="3.1"
+              stroke-linecap="round"
+            /></svg
+          >DJ Library Sync
+        </div>
+        <nav aria-label="Setup steps"></nav>
+        <img class="deck" src="/deck.svg" alt="" />
+      </aside>
+      <main>
+        <header>
+          <span id="counter"></span>
+          <div class="inline tools">
+            <button class="link" data-do="theme" id="theme"></button
+            ><button data-do="help" class="link" id="help">Setup help</button>
+          </div>
+        </header>
+        <div id="page"><p>Opening your settings…</p></div>
+        <div id="notice" role="status" aria-live="polite" hidden></div>
+        <footer>
+          <button id="back" class="link" data-do="back">Back</button
+          ><span class="spacer"></span
+          ><button id="next" data-do="next" class="primary" disabled>
+            Continue
+          </button>
+        </footer>
+      </main>
+    </div>
+    <dialog aria-labelledby="modal-title">
+      <div id="modal"></div>
+      <div class="row end"><button data-do="close">Close</button></div>
+    </dialog>
+    <dialog id="progress" aria-labelledby="progressLabel">
+      <h2 id="progressLabel"></h2>
+      <p id="progressName"></p>
+      <progress max="1" value="0" aria-label="Batch progress"></progress>
+      <button id="halt">Stop after this file</button>
+    </dialog>
+  </body>
+</html>

@@ -31,6 +31,27 @@ SCOPES = {
 TIDAL_WRITE_SCOPES = "user.read playlists.read playlists.write"
 
 
+def redirect_uri(service: str, configured: str | None = None) -> str:
+    """The onboarding guide and OAuth listener must use the same loopback address."""
+    port = {"spotify": 8765, "tidal": 8766}[service]
+    uri = os.environ.get(
+        f"{service.upper()}_REDIRECT_URI", configured or f"http://127.0.0.1:{port}/callback"
+    )
+    try:
+        parsed = urlparse(uri)
+        if (
+            parsed.scheme == "http"
+            and parsed.hostname == "127.0.0.1"
+            and parsed.port
+            and parsed.username is None
+            and not (parsed.query or parsed.fragment)
+        ):
+            return uri
+    except ValueError:
+        pass
+    raise SyncError("Use a registered http://127.0.0.1:PORT/callback redirect URI.")
+
+
 def pkce() -> tuple[str, str]:
     verifier = secrets.token_urlsafe(64)
     challenge = (
@@ -129,18 +150,9 @@ class TokenProvider:
         if self.mode == "client_credentials":
             self(True)
             return
-        default_port = 8765 if self.service == "spotify" else 8766
-        redirect = os.environ.get(
-            f"{self.service.upper()}_REDIRECT_URI", f"http://127.0.0.1:{default_port}/callback"
-        )
+        redirect = redirect_uri(self.service)
         parsed = urlparse(redirect)
-        if (
-            parsed.scheme != "http"
-            or parsed.hostname != "127.0.0.1"
-            or not parsed.port
-            or (parsed.query or parsed.fragment or parsed.username)
-        ):
-            raise SyncError("Use a registered http://127.0.0.1:PORT/callback redirect URI.")
+        assert parsed.port is not None  # Validated in redirect_uri.
         verifier, challenge = pkce()
         state = secrets.token_urlsafe(32)
         outcome: dict[str, str] = {}

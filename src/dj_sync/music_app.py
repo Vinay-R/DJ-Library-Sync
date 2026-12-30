@@ -307,10 +307,12 @@ def is_folder(playlist: dict[str, Any]) -> bool:
     return playlist.get("cls") == "folderPlaylist" or playlist.get("kind") == "folder"
 
 
-def resolve_folders(playlists: list[dict[str, Any]]) -> dict[str, str]:
+def resolve_folders(
+    playlists: list[dict[str, Any]], names: dict[str, str] | None = None
+) -> dict[str, str]:
     """Persistent ID of each managed folder. Exactly one folder per name, or stop."""
     folders: dict[str, str] = {}
-    for group, name in DESTINATIONS.items():
+    for group, name in (names or DESTINATIONS).items():
         hits = [p for p in playlists if p.get("name") == name and is_folder(p)]
         if len(hits) != 1:
             raise SyncError(
@@ -381,7 +383,7 @@ def index_music(
             for t in data["tracks"]
             if t.get("id")
         ]
-        folders = resolve_folders(playlists)
+        folders = resolve_folders(playlists, ledger.destinations)
         managed = {
             p["id"]
             for fid in folders.values()
@@ -395,8 +397,8 @@ def index_music(
             sleep(3)
     else:
         raise SyncError(
-            f"Music.app reported {len(stray)} linked playlist(s) outside Nu DJ Vibes / Nu Vibes "
-            "Vibes, so its playlist tree looks incomplete. Nothing was recorded. Retry in a "
+            f"Music.app reported {len(stray)} linked playlist(s) outside the managed "
+            "folders, so its playlist tree looks incomplete. Nothing was recorded. Retry in a "
             "minute; if it persists, check whether those playlists were moved."
         )
     memberships = app.members(sorted(managed))
@@ -536,8 +538,10 @@ def _link_ownership(ledger: Ledger) -> int:
 
 def confirmed_folders(ledger: Ledger) -> dict[str, str]:
     rows = ledger.connection.execute(
-        "SELECT group_name, persistent_id FROM music_folders"
+        "SELECT group_name, persistent_id, name FROM music_folders"
     ).fetchall()
+    if any(ledger.destinations.get(r[0]) != r[2] for r in rows):
+        return {}
     return {str(r[0]): str(r[1]) for r in rows}
 
 

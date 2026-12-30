@@ -294,3 +294,33 @@ def test_cli_tidal_sync_defaults_to_dry_run():
     args = parser().parse_args(["tidal-sync"])
     assert not args.apply
     assert parser().parse_args(["tidal-sync", "--apply"]).apply
+
+
+def test_desktop_tidal_plan_then_apply_and_verify(tmp_path, monkeypatch, capsys):
+    from dj_sync import cli
+
+    remote = BatchRemote()
+    path = tmp_path / "config.yaml"
+    path.write_text(f"playlists:\n  {SOURCE}: DJ\n")
+    plan = make_plan(ids(3))
+    monkeypatch.setattr(cli, "load_mapped_plans", lambda *_: ([plan], []))
+    monkeypatch.setattr(cli, "TokenProvider", lambda *_: Token())
+    monkeypatch.setattr(cli, "TestPlaylistAPI", lambda *args, **kwargs: remote.api(kwargs["apply"]))
+    args = ["--config", str(path), "tidal-sync"]
+    assert cli.main(args) == 0
+    preview = json.loads(capsys.readouterr().out)
+    assert preview["would_add"] == 3
+    assert preview["details"][0]["action"] == "create"
+    assert not remote.posts()
+    apply = [*args, "--apply", "--reviewed-plan", preview["plan_id"]]
+    plan["track_ids"].append("9999")
+    assert cli.main(apply) == 2
+    assert "changed" in capsys.readouterr().err
+    assert not remote.posts()
+    plan["track_ids"].pop()
+    assert cli.main(apply) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["tracks_added"] == 3
+    assert result["details"][0]["status"] == "verified"
+    assert cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["would_add"] == 0

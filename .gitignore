@@ -33,3 +33,5 @@ reports/
 !tests/fixtures/*.flac
 .DS_Store
 .venv-tidaler/
+DJ Library Sync.spec
+.dj-theme

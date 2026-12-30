@@ -19,8 +19,12 @@ def private_dir(path: Path) -> None:
     path.chmod(0o700)
 
 
-def atomic_text(path: Path, text: str) -> None:
-    private_dir(path.parent)
+def atomic_text(path: Path, text: str, *, private_parent: bool = True) -> None:
+    if private_parent:
+        private_dir(path.parent)
+    else:
+        # A user-selected export directory can be shared. Preserve its permissions.
+        path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
     try:
         with os.fdopen(fd, "w") as stream:

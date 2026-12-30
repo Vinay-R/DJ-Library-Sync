@@ -472,3 +472,16 @@ def test_destinations_outside_the_managed_groups_do_not_block_the_index(ledger):
         ledger, MusicApp(FakeRunner(catalog(), {})), confirm_folders=True, sleep=lambda _: None
     )
     assert summary["managed_playlists"] == 2
+
+
+def test_custom_folder_names_require_fresh_confirmation(ledger):
+    from dj_sync.music_app import confirmed_folders
+
+    data = catalog()
+    ledger.destinations = {"DJ": "My sets", "Vibes": "Sunday"}
+    data["playlists"][1]["name"] = "My sets"
+    data["playlists"][2]["name"] = "Sunday"
+    index_music(ledger, MusicApp(FakeRunner(data, {})), confirm_folders=True)
+    assert confirmed_folders(ledger) == {"DJ": "F-DJ", "Vibes": "F-VB"}
+    ledger.destinations["DJ"] = "Other sets"
+    assert not confirmed_folders(ledger)

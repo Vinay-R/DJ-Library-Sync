@@ -145,7 +145,8 @@ def cache_key(track: Track, country: str) -> str:
 
 
 class Ledger:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, destinations: dict[str, str] | None = None) -> None:
+        self.destinations = dict(destinations or DESTINATIONS)
         private_dir(path.parent)
         if path.is_symlink():
             raise ValueError("Ledger must not be a symlink")
@@ -199,7 +200,7 @@ class Ledger:
                     plan["source_id"],
                     plan["source_name"],
                     plan["group"],
-                    DESTINATIONS.get(plan["group"]),
+                    self.destinations.get(plan["group"]),
                     playlist,
                 ),
             )
@@ -251,7 +252,7 @@ class Ledger:
                     """INSERT INTO spotify_playlists(id,name,group_name,destination_folder)
                     VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,
                     group_name=excluded.group_name,destination_folder=excluded.destination_folder""",
-                    (playlist["id"], playlist["name"], group, DESTINATIONS.get(group or "")),
+                    (playlist["id"], playlist["name"], group, self.destinations.get(group or "")),
                 )
 
     def _track(self, track: Track) -> int:
@@ -305,7 +306,7 @@ class Ledger:
                     snapshot.id,
                     snapshot.name,
                     group,
-                    DESTINATIONS.get(group or ""),
+                    self.destinations.get(group or ""),
                     snapshot.snapshot_id,
                 ),
             )

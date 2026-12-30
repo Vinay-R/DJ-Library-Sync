@@ -1,0 +1,46 @@
+#!/bin/sh
+# Run from the public checkout with PyInstaller installed in .venv.
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p build/icon.iconset build/audio-tools
+sh tools/build-tidaler.sh
+.venv/bin/python - <<'PYTHON'
+from pathlib import Path
+import imageio_ffmpeg
+import shutil
+binary, = (Path(imageio_ffmpeg.__file__).parent / "binaries").glob("ffmpeg-*")
+shutil.copy2(binary, "build/audio-tools/ffmpeg")
+PYTHON
+swift -module-cache-path "$PWD/build/swift-cache" tools/make-icon.swift build/icon.iconset
+if [ ! -f build/DJ.icns ] || [ tools/make-icon.swift -nt build/DJ.icns ]; then iconutil -c icns build/icon.iconset -o build/DJ.icns; fi
+export PYINSTALLER_CONFIG_DIR="$PWD/build/pyinstaller-cache"
+set --
+if [ -n "${SIGN_IDENTITY:-}" ]; then
+    set -- --codesign-identity "$SIGN_IDENTITY" --distpath dist/signed --workpath build/signed
+    export PYINSTALLER_STRICT_BUNDLE_CODESIGN_ERROR=1
+    output=dist/signed
+else
+    output=dist
+fi
+.venv/bin/pyinstaller "$@" --noconfirm --windowed --onedir --name "DJ Library Sync" \
+    --osx-bundle-identifier com.vinayr.djlibrarysync --icon build/DJ.icns \
+    --add-binary "build/audio-tools/tidaler:audio-tools" --add-data "build/notices:notices" \
+    --add-binary "build/audio-tools/ffmpeg:audio-tools" --add-data "tools/notices:notices" \
+    --add-data "src/dj_sync/web:dj_sync/web" --paths src --specpath . tools/desktop.py
+app="$output/DJ Library Sync.app"
+version=$(.venv/bin/python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $version" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c 'Add :NSAppleEventsUsageDescription string DJ Library Sync uses Music to check your folders and add the playlists you approve.' "$app/Contents/Info.plist"
+if [ -n "${SIGN_IDENTITY:-}" ]; then
+    # PyInstaller signed the nested code, including the one-file helper's runtime.
+    # Grant only the outer executable permission to ask for Music automation.
+    codesign --force --timestamp --options runtime --entitlements tools/mac-entitlements.plist \
+        --sign "$SIGN_IDENTITY" "$app"
+    codesign --verify --strict --deep --verbose=1 "$app"
+    codesign --verify -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$app"
+else
+    codesign --force --sign - "$app"
+    codesign --verify --strict --deep "$app"
+fi
+ditto -c -k --keepParent "$app" "$output/DJ-Library-Sync-$(uname -m).zip"

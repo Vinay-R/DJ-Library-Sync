@@ -853,7 +853,9 @@ def convert_downloads(
         "WHERE status='downloaded' AND aiff_path IS NULL AND flac_path IS NOT NULL "
         "GROUP BY flac_path ORDER BY flac_path"
     ).fetchall()
-    private_dir(aiff_dir)
+    if aiff_dir.is_symlink():
+        raise SyncError("Choose a finished tracks folder that is not a symbolic link.")
+    aiff_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     counts = {"converted": 0, "failed": 0, "originals_deleted": 0}
     failures: list[dict[str, str]] = []
     now = time.time()

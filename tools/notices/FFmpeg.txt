@@ -1,0 +1,6 @@
+The Mac bundle includes the standalone FFmpeg 7.1 executable provided by
+imageio-ffmpeg 0.6.0 for audio conversion. Copyright 2000–2024 the FFmpeg
+developers. The executable reports --enable-gpl. See FFmpeg-GPLv2.txt.
+FFmpeg source and build information
+https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz
+https://github.com/imageio/imageio-ffmpeg/tree/v0.6.0

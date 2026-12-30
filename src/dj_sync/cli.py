@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -89,10 +90,15 @@ def parser() -> argparse.ArgumentParser:
         "--apply", action="store_true", help="Create missing playlists and add missing tracks"
     )
     tidal_mode.add_argument("--dry-run", action="store_true", help="Preview only (default)")
+    tidal_sync.add_argument("--reviewed-plan", help=argparse.SUPPRESS)
     sub.add_parser("playlists", help="List Spotify playlists and mapping review queue")
     run = sub.add_parser(
         "run", help="Whole pipeline: sync, TIDAL mirrors, local+Music.app index, download, place"
     )
+    run.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
+    run.add_argument("--no-tidal", action="store_true", help="Skip TIDAL playlist mirrors")
+    run.add_argument("--reviewed-input", help=argparse.SUPPRESS)
+    run.add_argument("--reviewed-files", help=argparse.SUPPRESS)
     run.add_argument(
         "--apply-tidal", action="store_true", help="Add missing tracks to TIDAL mirrors"
     )
@@ -146,7 +152,11 @@ def parser() -> argparse.ArgumentParser:
     local_scan.add_argument(
         "--dir", type=Path, action="append", help="Folder to scan (default: music_dirs in config)"
     )
-    local_sub.add_parser("match", help="Report which mapped Spotify tracks are already on disk")
+    local_scan.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
+    local_match = local_sub.add_parser(
+        "match", help="Report which mapped Spotify tracks are already on disk"
+    )
+    local_match.add_argument("--missing", action="store_true", help="List unmatched recordings")
     download = sub.add_parser(
         "download", help="Plan (default) or run Tidaler for TIDAL matches that are not on disk"
     )
@@ -168,7 +178,7 @@ def parser() -> argparse.ArgumentParser:
     music_index.add_argument(
         "--confirm-folders",
         action="store_true",
-        help="Store the persistent IDs of Nu DJ Vibes and Nu Vibes Vibes as the managed folders",
+        help="Confirm the persistent IDs of the two configured playlist folders",
     )
     music_sub.add_parser("report", help="Compare mapped Spotify playlists with Music.app")
     music_apply = music_sub.add_parser(
@@ -249,17 +259,17 @@ def refuse_flac_for_music(config: Config) -> None:
         )
 
 
-def music_folders_confirmed(ledger_path: Path) -> bool:
+def music_folders_confirmed(ledger_path: Path, names: dict[str, str] | None = None) -> bool:
     """Read-only peek for `doctor`: never creates the ledger."""
     if not ledger_path.is_file():
         return False
     try:
         connection = sqlite3.connect(f"file:{ledger_path}?mode=ro", uri=True)
         try:
-            rows = connection.execute("SELECT COUNT(*) FROM music_folders").fetchone()
+            rows = dict(connection.execute("SELECT group_name,name FROM music_folders"))
         finally:
             connection.close()
-        return bool(rows and rows[0])
+        return rows == (names or DESTINATIONS)
     except sqlite3.Error:
         return False
 
@@ -272,6 +282,8 @@ def run_pipeline(
     ledger: Ledger,
 ) -> int:
     reports = config.data_dir / "reports"
+
+    reviewed: dict[str, Any] = {}
 
     def stage_spotify() -> dict[str, Any]:
         tidal = TidalClient(
@@ -290,6 +302,18 @@ def run_pipeline(
             for e in summary["playlists"]
             if e["status"] != "completed"
         ]
+        if args.desktop:
+            if issues:
+                raise SyncError("Some Spotify playlists could not be read. Check playlist access.")
+            plans, skipped = load_mapped_plans(ledger, config.playlists)
+            if skipped:
+                raise SyncError("Some playlists are incomplete. Check access and preview again.")
+            stable = [{k: v for k, v in p.items() if k != "report_run_id"} for p in plans]
+            reviewed["input_id"] = hashlib.sha256(
+                json.dumps(stable, sort_keys=True).encode()
+            ).hexdigest()
+            if args.reviewed_input and args.reviewed_input != reviewed["input_id"]:
+                raise SyncError("The playlists changed. Preview the sync again.")
         return {**summary["totals"], "soft_issues": issues}
 
     def stage_tidal() -> dict[str, Any]:
@@ -311,6 +335,23 @@ def run_pipeline(
         return {
             "mode": summary["mode"],
             "playlists": len(summary["playlists"]),
+            **(
+                {
+                    "details": [
+                        {
+                            "name": e["name"],
+                            "status": e["status"],
+                            "count": e.get("would_add", e.get("added_count", 0)),
+                        }
+                        for e in summary["playlists"]
+                    ]
+                }
+                if args.desktop
+                else {}
+            ),
+            "additions": sum(
+                e.get("would_add", e.get("added_count", 0)) for e in summary["playlists"]
+            ),
             "post_requests": summary["post_requests"],
             "soft_issues": issues,
         }
@@ -319,6 +360,10 @@ def run_pipeline(
         if not config.music_dirs:
             raise SyncError("Set music_dirs in config.yaml before running the pipeline.")
         files, problems = scan(config.music_dirs)
+        if args.desktop:
+            from .desktop_audio import usable_files
+
+            files = usable_files(config, files)
         index_files(ledger, files)
         summary = match_local(ledger, config.playlists)
         write_local_report(reports, summary)
@@ -339,6 +384,14 @@ def run_pipeline(
             limit=args.limit or config.download_limit,
             out_dir=config.data_dir / "downloads",
         )
+        if args.desktop:
+            ids = [e["tidal_id"] for e in plan["requests"]]
+            reviewed["files_id"] = hashlib.sha256(json.dumps(ids).encode()).hexdigest()
+            if args.reviewed_files and args.reviewed_files != reviewed["files_id"]:
+                raise SyncError("The file queue changed. Preview the sync again.")
+            reviewed["queue"] = [
+                ", ".join(e["artists"]) + " — " + e["title"] for e in plan["requests"]
+            ]
         if not args.apply_download:
             return {
                 "mode": "dry_run",
@@ -406,6 +459,8 @@ def run_pipeline(
         ("music_report", stage_music_report),
         ("music_apply", stage_music_apply),
     ]
+    if args.no_tidal:
+        stages = [entry for entry in stages if entry[0] != "tidal_sync"]
     if args.rekordbox_xml:
         stages.append(("rekordbox_export", stage_rekordbox))
     flags = {
@@ -424,6 +479,11 @@ def run_pipeline(
         json.dumps(
             {
                 "stages": {r.name: r.status for r in results},
+                **(
+                    {"reviewed": reviewed, "summaries": {r.name: r.summary for r in results}}
+                    if args.desktop
+                    else {}
+                ),
                 "errors": {r.name: r.error for r in results if r.status == "hard"},
                 "songs": {**songs["counts"], "total": songs["total"]},
                 "tell_the_person": summary_lines(songs),
@@ -438,7 +498,12 @@ def run_pipeline(
     return exit_code(results)
 
 
-def discovery_entry(playlist: dict[str, Any], me: str, mappings: dict[str, str]) -> dict[str, Any]:
+def discovery_entry(
+    playlist: dict[str, Any],
+    me: str,
+    mappings: dict[str, str],
+    destinations: dict[str, str] | None = None,
+) -> dict[str, Any]:
     owner = playlist.get("owner") or {}
     # Spotify renamed the playlist "tracks" summary to "items" in 2026; accept both.
     summary = playlist.get("items") or playlist.get("tracks") or {}
@@ -451,7 +516,7 @@ def discovery_entry(playlist: dict[str, Any], me: str, mappings: dict[str, str])
         "readable": owner.get("id") == me or bool(playlist.get("collaborative")),
         "items": total if isinstance(total, int) else None,
         "group": group,
-        "destination": DESTINATIONS.get(group or ""),
+        "destination": (destinations or DESTINATIONS).get(group or ""),
         "review_required": group is None,
     }
 
@@ -469,6 +534,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         config = Config.load(args.config)
+        if args.command == "run" and args.desktop:
+            from .desktop_workflow import configured
+
+            config = configured(config)
         if args.command == "doctor":
             fixes: list[str] = []
             tidaler_status: dict[str, Any] = {
@@ -541,7 +610,7 @@ def main(argv: list[str] | None = None) -> int:
                         },
                         "music_app": {
                             "folders_confirmed": music_folders_confirmed(
-                                config.data_dir / "ledger.sqlite3"
+                                config.data_dir / "ledger.sqlite3", config.destinations
                             ),
                             "note": "Only needed if final playlists live in Music.app. "
                             "rekordbox-only people use `run --no-music`.",
@@ -554,7 +623,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2 if missing else 0
         if args.command == "local":
             with process_lock(config.data_dir):
-                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                ledger = Ledger(config.data_dir / "ledger.sqlite3", config.destinations)
                 try:
                     if args.local_command == "scan":
                         roots = tuple(args.dir or config.music_dirs)
@@ -563,6 +632,10 @@ def main(argv: list[str] | None = None) -> int:
                                 "Give an existing folder with --dir, or set music_dirs in config."
                             )
                         files, problems = scan(roots)
+                        if args.desktop:
+                            from .desktop_audio import usable_files
+
+                            files = usable_files(config, files)
                         index_files(ledger, files)
                         sources = Counter(f.metadata_source for f in files)
                         print(
@@ -584,15 +657,24 @@ def main(argv: list[str] | None = None) -> int:
                         return 0
                     summary = match_local(ledger, config.playlists)
                     path = write_local_report(config.data_dir / "reports", summary)
-                    print(
-                        json.dumps({**summary["totals"], "report": str(path.resolve())}, indent=2)
-                    )
+                    result = {**summary["totals"], "report": str(path.resolve())}
+                    if args.missing:
+                        result["unmatched"] = [
+                            {
+                                "title": t["spotify"]["title"],
+                                "artists": t["spotify"]["artists"],
+                                "reason": t["local_status"],
+                            }
+                            for t in summary["tracks"]
+                            if t["local_status"] != "found"
+                        ]
+                    print(json.dumps(result, indent=2))
                     return 0
                 finally:
                     ledger.close()
         if args.command in ("download", "convert"):
             with process_lock(config.data_dir):
-                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                ledger = Ledger(config.data_dir / "ledger.sqlite3", config.destinations)
                 try:
                     if args.command == "convert":
                         converted = convert(ledger, config)
@@ -670,7 +752,7 @@ def main(argv: list[str] | None = None) -> int:
                     ledger.close()
         if args.command == "music":
             with process_lock(config.data_dir):
-                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                ledger = Ledger(config.data_dir / "ledger.sqlite3", config.destinations)
                 try:
                     if args.music_command == "index":
                         summary = index_music(
@@ -750,7 +832,7 @@ def main(argv: list[str] | None = None) -> int:
                     ledger.close()
         if args.command == "energy":
             with process_lock(config.data_dir):
-                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                ledger = Ledger(config.data_dir / "ledger.sqlite3", config.destinations)
                 try:
                     if args.energy_command == "analyse":
 
@@ -783,7 +865,7 @@ def main(argv: list[str] | None = None) -> int:
                     ledger.close()
         if args.command == "songs":
             with process_lock(config.data_dir):
-                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                ledger = Ledger(config.data_dir / "ledger.sqlite3", config.destinations)
                 try:
                     songs = build_outcomes(ledger, config.playlists)
                     path = write_outcomes(config.data_dir / "reports", songs)
@@ -804,7 +886,7 @@ def main(argv: list[str] | None = None) -> int:
                     ledger.close()
         if args.command == "rekordbox":
             with process_lock(config.data_dir):
-                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                ledger = Ledger(config.data_dir / "ledger.sqlite3", config.destinations)
                 try:
                     out = args.out or config.rekordbox_xml
                     summary = write_rekordbox_xml(ledger, config.playlists, out)
@@ -814,7 +896,7 @@ def main(argv: list[str] | None = None) -> int:
                     ledger.close()
         if args.command == "review":
             with process_lock(config.data_dir):
-                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                ledger = Ledger(config.data_dir / "ledger.sqlite3", config.destinations)
                 try:
                     if args.review_command == "export":
                         data = review_items(ledger, config.playlists)
@@ -863,9 +945,14 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{purpose} authentication succeeded. Tokens saved privately under data_dir.")
                 return 0
             if args.command == "tidal-sync":
-                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                ledger = Ledger(config.data_dir / "ledger.sqlite3", config.destinations)
                 try:
                     plans, skipped = load_mapped_plans(ledger, config.playlists)
+                    plan_id = hashlib.sha256(
+                        json.dumps([plans, skipped], sort_keys=True).encode()
+                    ).hexdigest()
+                    if args.reviewed_plan and args.reviewed_plan != plan_id:
+                        raise SyncError("The mapped playlists changed. Preview TIDAL again.")
                     token = TokenProvider("tidal", config.data_dir, client, "user_write")
                     api = TestPlaylistAPI(
                         token,
@@ -884,6 +971,24 @@ def main(argv: list[str] | None = None) -> int:
                         {
                             "mode": summary["mode"],
                             "playlists": dict(Counter(statuses)),
+                            "plan_id": plan_id,
+                            "details": [
+                                {
+                                    k: v
+                                    for k, v in e.items()
+                                    if k
+                                    in (
+                                        "name",
+                                        "status",
+                                        "action",
+                                        "would_add",
+                                        "added_count",
+                                        "reason",
+                                        "error",
+                                    )
+                                }
+                                for e in summary["playlists"]
+                            ],
                             "not_planned": skipped,
                             "post_requests": summary["post_requests"],
                             "tracks_added": sum(
@@ -903,7 +1008,7 @@ def main(argv: list[str] | None = None) -> int:
                 ok = not skipped and all(s in {"verified", "preview"} for s in statuses)
                 return 0 if ok else 2
             if args.command == "test-playlist":
-                ledger = Ledger(config.data_dir / "ledger.sqlite3")
+                ledger = Ledger(config.data_dir / "ledger.sqlite3", config.destinations)
                 try:
                     plan = load_plan(ledger, args.run_id, config.country_code)
                     if not args.apply:
@@ -935,7 +1040,7 @@ def main(argv: list[str] | None = None) -> int:
                     config.request_interval,
                 )
             )
-            ledger = Ledger(config.data_dir / "ledger.sqlite3")
+            ledger = Ledger(config.data_dir / "ledger.sqlite3", config.destinations)
             try:
                 if args.command == "run":
                     return run_pipeline(args, config, client, spotify, ledger)
@@ -943,7 +1048,10 @@ def main(argv: list[str] | None = None) -> int:
                     playlists = spotify.playlists()
                     me = spotify.user_id()
                     ledger.discover_playlists(playlists, config.playlists)
-                    review = [discovery_entry(p, me, config.playlists) for p in playlists]
+                    review = [
+                        discovery_entry(p, me, config.playlists, config.destinations)
+                        for p in playlists
+                    ]
                     save_json(config.data_dir / "playlist-discovery.json", review)
                     worksheet = config.data_dir / "playlist-mapping-worksheet.yaml"
                     atomic_text(worksheet, mapping_worksheet(review))

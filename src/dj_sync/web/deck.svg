@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 300" font-family="Helvetica Neue, sans-serif" font-weight="700" fill="#f3f6ff">
+<title>CDJ with a dual-color waveform display and illuminated jog wheel</title>
+<defs>
+ <linearGradient id="metal" x2=".8" y2="1"><stop stop-color="#ecfbff"/><stop offset=".21" stop-color="#677283"/><stop offset=".43" stop-color="#161922"/><stop offset=".65" stop-color="#b4c0ce"/><stop offset=".78" stop-color="#596172"/><stop offset="1" stop-color="#313340"/></linearGradient>
+ <linearGradient id="body" x2=".85" y2="1"><stop stop-color="#353e4e"/><stop offset=".55" stop-color="#1c1f28"/><stop offset="1" stop-color="#16151c"/></linearGradient>
+ <linearGradient id="led"><stop stop-color="#22faff"/><stop offset=".42" stop-color="#3b9aff"/><stop offset=".66" stop-color="#ef60fc"/><stop offset="1" stop-color="#ff206e"/></linearGradient>
+ <radialGradient id="rubber" fx=".24" fy=".18"><stop stop-color="#404658"/><stop offset=".73" stop-color="#15171d"/><stop offset="1" stop-color="#070911"/></radialGradient>
+ <g id="dial"><circle r="12" cy="2" fill="#050508"/><circle r="11" fill="url(#metal)"/><circle r="9" fill="url(#rubber)"/><path stroke="#fff" stroke-width="1.3" d="M0 -9v4"/></g>
+ <g id="btn"><rect x="-9" y="-4.5" width="18" height="10" rx="2" fill="#090b13" stroke="#525567"/><path stroke="#bbc1d1" d="M-5 -1h10M-3 1h6"/></g>
+</defs>
+<g transform="translate(150 148) rotate(-13) skewX(4) scale(1 .89) translate(-111 -144)">
+<rect width="226" height="298" x="-1" y="2" rx="12" fill="#030308" stroke="#353443" stroke-width="2"/>
+<rect width="224" height="290" rx="10" fill="url(#body)" stroke="url(#metal)" stroke-width="2.6"/>
+<path d="M2 12v261M221 17v251" stroke="url(#led)" stroke-width="1.5" opacity=".95"/>
+<rect x="32" y="8" width="160" height="78" rx="5" fill="#04050a" stroke="#666c7f"/>
+<rect x="38" y="13" width="148" height="67" fill="#0c1526"/>
+<g font-size="7"><text x="42" y="24" fill="#46f3fe">01</text><text x="55" y="24">DECK A</text><text x="93" y="24">–03:42.68</text><text x="146" y="25" font-size="11">128.0</text><text x="175" y="24" font-size="5">BPM</text></g>
+<path stroke="#515570" stroke-width=".6" d="M39 30h146M39 48h146M39 65h146M50 30v35M81 30v35M143 30v35M174 30v35"/>
+<path stroke="url(#led)" stroke-width="1.25" d="M40 40.5v14.9M41.5 36.1v23.8M43 37.5v21.0M44.5 37.9v20.3M46 44.1v7.8M47.5 44.2v7.5M49 44.6v6.8M50.5 43.4v9.1M52 37.8v20.3M53.5 42.5v10.9M55 37.5v21.1M56.5 41.1v13.7M58 40.9v14.3M59.5 40.7v14.7M61 38.9v18.1M62.5 41.7v12.6M64 45.6v4.9M65.5 43.5v9.1M67 43.6v8.8M68.5 35.5v24.9M70 34.7v26.7M71.5 34.2v27.6M73 34.6v26.8M74.5 37.0v22.0M76 37.2v21.7M77.5 40.1v15.9M79 44.1v7.8M80.5 40.1v15.8M82 41.4v13.2M83.5 37.5v20.9M85 37.9v20.2M86.5 38.6v18.8M88 39.4v17.1M89.5 39.5v17.0M91 41.8v12.4M92.5 44.3v7.4M94 40.4v15.1M95.5 40.7v14.5M97 38.5v19.0M98.5 39.0v18.1M100 38.6v18.8M101.5 35.3v25.4M103 42.0v12.0M104.5 36.3v23.4M106 40.0v16.0M107.5 43.5v9.0M109 44.1v7.8M110.5 42.5v11.0M112 43.9v8.2M113.5 41.5v12.9M115 38.8v18.3M116.5 39.6v16.8M118 42.1v11.9M119.5 38.0v20.0M121 41.6v12.9M122.5 42.5v10.9M124 43.8v8.4M125.5 43.3v9.4M127 45.2v5.6M128.5 40.7v14.5M130 36.6v22.7M131.5 40.2v15.6M133 35.6v24.9M134.5 32.7v30.5M136 43.3v9.4M137.5 43.0v10.1M139 38.5v18.9M140.5 39.9v16.2M142 41.8v12.4M143.5 44.5v7.1M145 41.8v12.3M146.5 36.3v23.4M148 34.3v27.4M149.5 34.3v27.5M151 41.3v13.4M152.5 35.3v25.5M154 41.4v13.2M155.5 40.1v15.8M157 44.8v6.5M158.5 39.6v16.8M160 41.0v14.0M161.5 38.5v19.0M163 41.9v12.1M164.5 36.7v22.7M166 36.8v22.4M167.5 37.4v21.3M169 40.9v14.1M170.5 39.3v17.5M172 43.2v9.5M173.5 43.9v8.3M175 44.4v7.2M176.5 39.6v16.7M178 43.3v9.4M179.5 41.4v13.3M181 42.7v10.5M182.5 36.4v23.3"/>
+<path stroke="url(#led)" stroke-width="1.25" d="M40 68.8v6.4M41.5 69.0v6.1M43 70.8v2.5M44.5 70.0v4.0M46 70.5v2.9M47.5 71.1v1.7M49 71.3v1.5M50.5 69.0v6.1M52 70.6v2.7M53.5 69.9v4.3M55 69.8v4.4M56.5 68.7v6.6M58 70.6v2.9M59.5 69.7v4.5M61 70.4v3.3M62.5 69.7v4.5M64 71.3v1.4M65.5 70.5v2.9M67 69.8v4.3M68.5 68.0v7.9M70 69.0v5.9M71.5 69.1v5.9M73 68.6v6.9M74.5 70.0v3.9M76 71.0v2.0M77.5 70.2v3.5M79 69.7v4.6M80.5 69.9v4.2M82 70.6v2.9M83.5 69.1v5.8M85 68.1v7.7M86.5 69.8v4.4M88 68.7v6.5M89.5 69.7v4.5M91 70.4v3.3M92.5 70.6v2.9M94 70.9v2.2M95.5 70.7v2.7M97 71.1v1.7M98.5 70.1v3.9M100 70.6v2.8M101.5 68.2v7.5M103 68.6v6.7M104.5 70.7v2.5M106 68.7v6.6M107.5 70.6v2.7M109 70.3v3.4M110.5 70.3v3.4M112 70.6v2.7M113.5 70.5v3.0M115 69.8v4.5M116.5 70.4v3.3M118 67.8v8.5M119.5 70.3v3.3M121 68.3v7.4M122.5 70.4v3.1M124 70.5v2.9M125.5 70.6v2.8M127 71.2v1.5M128.5 70.9v2.1M130 70.1v3.7M131.5 69.5v4.9M133 67.8v8.4M134.5 67.3v9.4M136 70.6v2.8M137.5 69.4v5.2M139 70.8v2.4M140.5 69.7v4.6M142 70.7v2.5M143.5 69.6v4.9M145 69.9v4.2M146.5 70.6v2.8M148 70.8v2.5M149.5 69.8v4.3M151 67.8v8.4M152.5 70.4v3.2M154 69.8v4.4M155.5 70.4v3.2M157 70.7v2.7M158.5 69.8v4.3M160 70.8v2.5M161.5 69.2v5.6M163 68.9v6.3M164.5 67.6v8.8M166 68.9v6.2M167.5 67.8v8.4M169 69.7v4.6M170.5 69.8v4.4M172 70.1v3.9M173.5 69.8v4.4M175 69.5v4.9M176.5 70.8v2.3M178 70.5v2.9M179.5 69.1v5.9M181 67.9v8.1M182.5 68.9v6.1"/>
+<path stroke="#fff" d="M112 29v48"/><path d="M108 29h8l-4 6zm0 49h8l-4-6z"/>
+<use href="#dial" x="206" y="45"/><use href="#dial" x="18" y="19"/>
+<rect x="7" y="37" width="21" height="5" rx="2" fill="#48e1ff"/><text x="8" y="54" font-size="6">USB</text>
+<text x="7" y="98" font-size="6" fill="#88b0c1">HOT CUE</text><text x="188" y="99" font-style="italic" font-size="10">CDJ</text>
+<use href="#btn" x="17" y="65"/><use href="#btn" x="17" y="79"/><use href="#btn" x="206" y="18"/><use href="#btn" x="206" y="69"/><use href="#btn" x="206" y="82"/><use href="#btn" x="19" y="127"/><use href="#btn" x="19" y="142"/><use href="#btn" x="19" y="170"/><use href="#btn" x="19" y="185"/><use href="#btn" x="205" y="122"/><rect x="39" y="91" width="15" height="10" rx="2" fill="#00feea" stroke="#0b0b14" stroke-width="2"/><rect x="57.6" y="91" width="15" height="10" rx="2" fill="#57c5ff" stroke="#0b0b14" stroke-width="2"/><rect x="76.2" y="91" width="15" height="10" rx="2" fill="#4681ff" stroke="#0b0b14" stroke-width="2"/><rect x="94.8" y="91" width="15" height="10" rx="2" fill="#966fff" stroke="#0b0b14" stroke-width="2"/><rect x="113.4" y="91" width="15" height="10" rx="2" fill="#fd78ed" stroke="#0b0b14" stroke-width="2"/><rect x="132" y="91" width="15" height="10" rx="2" fill="#ff3da4" stroke="#0b0b14" stroke-width="2"/><rect x="150.6" y="91" width="15" height="10" rx="2" fill="#ff475f" stroke="#0b0b14" stroke-width="2"/><rect x="169.2" y="91" width="15" height="10" rx="2" fill="#ffc456" stroke="#0b0b14" stroke-width="2"/>
+<text x="9" y="159" font-size="5">SEARCH</text><text x="192" y="148" font-size="6">TEMPO</text>
+<path stroke="#090910" stroke-width="7" d="M205 155v111"/>
+<path stroke="#7f8696" stroke-width="5" stroke-dasharray=".9 4" d="M197 155v111M213 155v111"/>
+<rect x="193" y="196" width="24" height="17" rx="3" fill="url(#metal)" stroke="#05050c" stroke-width="2"/><path stroke="#fff" stroke-width="2" d="M194 204h22"/>
+<g transform="translate(113 185)">
+<circle cy="5" r="78" fill="#040409"/><circle r="77" fill="url(#metal)"/>
+<circle r="74.5" fill="#080911"/><circle r="72" fill="none" stroke="url(#led)" stroke-width="2.5"/>
+<circle r="69" fill="url(#rubber)" stroke="#545966" stroke-width="1.4"/>
+<circle r="63" fill="none" stroke="#07080e" stroke-width="9" stroke-dasharray="8 5.19"/>
+<circle r="56.5" stroke="url(#metal)" stroke-width="2" fill="url(#rubber)"/>
+<circle r="47" stroke="#353744" stroke-width="1.3" fill="none"/>
+<circle r="34" fill="#070a11" stroke="#555963" stroke-width="1.6"/>
+<circle r="29" stroke="url(#led)" stroke-width="3" fill="#071526"/>
+<circle r="24" stroke="#94a5c5" stroke-dasharray="1 2.14" fill="none"/>
+<path d="M-2 -31h4v10h-4z"/><text y="-9" text-anchor="middle" font-size="6" fill="#77ebff">BPM</text><text y="6" text-anchor="middle" font-size="13">128.0</text>
+<path d="M-12 13h24" stroke="url(#led)" stroke-width="2"/>
+</g>
+<circle cx="24" cy="220" r="17" fill="#050509"/><circle cx="24" cy="219" r="13.5" stroke="#ffaf51" stroke-width="2" fill="url(#rubber)"/><text x="24" y="222" text-anchor="middle" font-size="8">CUE</text>
+<circle cx="24" cy="260" r="18" fill="#050509"/><circle cx="24" cy="259" r="14.5" stroke="#39ffd1" stroke-width="2.4" fill="url(#rubber)"/><path d="M17 254v10l7-5zm9 1h2v8h-2zm4 0h2v8h-2z"/>
+<rect x="56" y="273" width="111" height="3" rx="1.5" fill="#050509"/>
+<path d="M56 282h111" stroke="url(#led)" stroke-width="2"/>
+</g></svg>

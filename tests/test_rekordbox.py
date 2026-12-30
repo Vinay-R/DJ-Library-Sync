@@ -203,3 +203,14 @@ def test_cli_flags():
 
 def test_summary_is_json_serialisable(ledger, seeded, tmp_path):
     json.dumps(write_rekordbox_xml(ledger, {"playlist1": "DJ"}, tmp_path / "r.xml"))
+
+
+def test_export_custom_names_preserves_folder_permissions(ledger, seeded, tmp_path):
+    ledger.destinations = {"DJ": "Club & Café", "Vibes": "Road"}
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    folder.chmod(0o755)
+    out = folder / "library.xml"
+    write_rekordbox_xml(ledger, {"playlist1": "DJ"}, out)
+    assert ET.parse(out).find("./PLAYLISTS/NODE/NODE").get("Name") == "Club & Café"
+    assert folder.stat().st_mode & 0o777 == 0o755

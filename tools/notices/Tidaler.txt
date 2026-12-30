@@ -1,0 +1,5 @@
+DJ Library Sync includes the unmodified Tidaler 0.1.8 command-line program by Maya Doshi,
+packaged as a separate executable with PyInstaller. See Tidaler-license.txt for AGPL-3.0-only.
+Source distribution: https://pypi.org/project/tidaler/0.1.8/#files
+Project: https://github.com/maya-doshi/tidaler
+The packaging script is tools/build-tidaler.sh in the DJ Library Sync source archive.

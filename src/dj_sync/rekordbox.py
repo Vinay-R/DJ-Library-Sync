@@ -196,7 +196,7 @@ def build_export(ledger: Ledger, mappings: dict[str, str]) -> dict[str, Any]:
     }
 
 
-def render_xml(export: dict[str, Any]) -> str:
+def render_xml(export: dict[str, Any], names: dict[str, str] | None = None) -> str:
     root = ET.Element("DJ_PLAYLISTS", Version="1.0.0")
     ET.SubElement(root, "PRODUCT", dict(PRODUCT))
     collection = ET.SubElement(root, "COLLECTION", Entries=str(len(export["collection"])))
@@ -239,7 +239,11 @@ def render_xml(export: dict[str, Any]) -> str:
     ids = export["ids"]
     for group in sorted(groups, key=lambda g: list(DESTINATIONS).index(g)):
         folder = ET.SubElement(
-            root_node, "NODE", Type="0", Name=DESTINATIONS[group], Count=str(len(groups[group]))
+            root_node,
+            "NODE",
+            Type="0",
+            Name=(names or DESTINATIONS)[group],
+            Count=str(len(groups[group])),
         )
         seen: dict[str, int] = {}
         for playlist in groups[group]:
@@ -264,7 +268,7 @@ def render_xml(export: dict[str, Any]) -> str:
 def write_rekordbox_xml(ledger: Ledger, mappings: dict[str, str], out: Path) -> dict[str, Any]:
     """Build and write the XML. The only file touched is `out`."""
     export = build_export(ledger, mappings)
-    atomic_text(out, render_xml(export))
+    atomic_text(out, render_xml(export, ledger.destinations), private_parent=False)
     return {
         **export["totals"],
         "by_source": {
