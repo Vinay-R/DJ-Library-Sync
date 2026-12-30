@@ -267,7 +267,7 @@ def match_local(ledger: Ledger, mappings: dict[str, str]) -> dict[str, Any]:
         if not latest:
             continue
         report = latest[2]
-        label = f"{group} / {report['playlist']['name']}"
+        label = f"{ledger.destinations[group]} / {report['playlist']['name']}"
         for row in report["rows"]:
             src = row["source"]
             if not src:

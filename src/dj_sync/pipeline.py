@@ -93,6 +93,7 @@ def run_playlist(
                 "id": snapshot.id,
                 "name": snapshot.name,
                 "group": group,
+                "folder": ledger.destinations.get(group) if group else None,
                 "snapshot_id": snapshot.snapshot_id,
                 "complete": snapshot.complete,
             },
@@ -155,7 +156,7 @@ def run_mapped(
     """
     if not mappings:
         raise SyncError(
-            "No Spotify playlists are mapped to DJ or Vibes in config.yaml. Run "
+            "No Spotify playlists are mapped to a playlist folder in config.yaml. Run "
             "`dj-sync playlists` and copy entries from the mapping worksheet."
         )
     entries: list[dict[str, Any]] = []
@@ -164,7 +165,11 @@ def run_mapped(
     row_counts: Counter[str] = Counter()
     blocked = False
     for playlist_id, group in mappings.items():
-        entry: dict[str, Any] = {"id": playlist_id, "group": group}
+        entry: dict[str, Any] = {
+            "id": playlist_id,
+            "group": group,
+            "folder": ledger.destinations[group],
+        }
         entries.append(entry)
         if blocked:
             entry["status"] = "deferred"

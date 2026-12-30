@@ -51,6 +51,9 @@ def test_save_and_reopen(setup):
 @pytest.mark.parametrize(
     "changes",
     [
+        {"destinations": {}},
+        {"destinations": {"extra": "Sunsets"}},
+        {"destinations": {"DJ": "Mix", "extra": "Night", "third": "mix"}},
         {"destinations": {"DJ": "Mix", "Vibes": "mix"}},
         {"destinations": {"DJ": "", "Vibes": "Music"}},
         {"destinations": {"DJ": "a/b", "Vibes": "Music"}},
@@ -378,3 +381,20 @@ def test_guide_distinguishes_saved_keys_from_matching_login(setup, monkeypatch):
     assert not setup.state()["spotify"]
     token.write_text("broken")
     assert not setup.state()["spotify"]
+
+
+def test_single_default_and_custom_folders_survive_reopening(setup):
+    defaults = setup.state()["config"]["destinations"]
+    assert defaults == {"DJ": "DJ Sets"}
+    cfg = {**config(setup), "destinations": defaults}
+    setup.action("save", {"config": cfg})
+    assert Setup(setup.root).state()["config"]["destinations"] == defaults
+    cfg["destinations"].update({"folder_b": "Morning", "folder_c": "Evening"})
+    cfg["playlists"]["B" * 22] = "folder_c"
+    setup.action("save", {"config": cfg})
+    del cfg["destinations"]["folder_b"]
+    cfg["destinations"]["folder_c"] = "Late sets"
+    setup.action("save", {"config": cfg})
+    saved = Setup(setup.root).state()["config"]
+    assert saved["destinations"] == {"DJ": "DJ Sets", "folder_c": "Late sets"}
+    assert saved["playlists"] == cfg["playlists"]

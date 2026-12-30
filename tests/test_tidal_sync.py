@@ -242,7 +242,7 @@ def test_load_plans_uses_latest_complete_fresh_report(ledger):
     assert skipped == []
     assert plans[0]["report_run_id"] == latest
     assert plans[0]["track_ids"] == ["t0", "t1", "t2"]
-    assert plans[0]["name"] == "DJ / Name p1"
+    assert plans[0]["name"] == "Nu DJ Vibes / Name p1"
     assert plans[0]["unresolved"] == 1
 
 
@@ -324,3 +324,31 @@ def test_desktop_tidal_plan_then_apply_and_verify(tmp_path, monkeypatch, capsys)
     assert result["details"][0]["status"] == "verified"
     assert cli.main(args) == 0
     assert json.loads(capsys.readouterr().out)["would_add"] == 0
+
+
+def test_added_folder_uses_display_name_for_mirror(ledger):
+    ledger.destinations = {"DJ": "My sets", "folder_test": "Road"}
+    store_report(ledger, "p1", "folder_test", n=2)
+    plans, skipped = load_mapped_plans(ledger, {"p1": "folder_test"})
+    assert not skipped
+    assert plans[0]["name"] == "Road / Name p1"
+
+
+@pytest.mark.parametrize("group", ["DJ", "Vibes", "folder_123"])
+def test_mirror_uses_current_folder_and_identifies_existing_remote(ledger, tmp_path, group):
+    remote = BatchRemote()
+    ledger.destinations = {group: "Café & Club"}
+    store_report(ledger, SOURCE, group)
+    plans, _ = load_mapped_plans(ledger, {SOURCE: group})
+    title = f"Café & Club / Name {SOURCE}"
+    assert plans[0]["name"] == title
+    original = sync_mapped_playlists(remote.api(), plans, tmp_path, ledger)["playlists"][0]
+    ledger.destinations[group] = "After Hours"
+    plans, _ = load_mapped_plans(ledger, {SOURCE: group})
+    for apply in (False, True):
+        summary = sync_mapped_playlists(remote.api(apply=apply), plans, tmp_path, ledger)
+        entry = summary["playlists"][0]
+        assert entry["name"] == f"After Hours / Name {SOURCE}"
+        assert entry["remote_name"] == title
+        assert entry["playlist_id"] == original["playlist_id"]
+        assert summary["post_requests"] == 0

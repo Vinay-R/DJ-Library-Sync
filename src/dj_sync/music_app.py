@@ -1,7 +1,7 @@
 """Read-only Music.app index through its scripting interface (osascript / JXA).
 
 Nothing here changes Music.app. Playlists, folder ancestry, file tracks and the
-memberships of playlists under the two managed folders are copied into the ledger,
+memberships of playlists under the managed folders are copied into the ledger,
 and Spotify tracks that Music.app already holds are marked as owned. Managed folders
 are identified by persistent ID after the user confirms them, never by name alone.
 """
@@ -344,20 +344,20 @@ def descendants(playlists: list[dict[str, Any]], folder_id: str) -> list[dict[st
 def _stray_destinations(
     ledger: Ledger, playlists: list[dict[str, Any]], managed: set[str]
 ) -> list[str]:
-    """Stored DJ/Vibes destinations that the index lists but not under a managed folder.
+    """Stored destinations that the index lists but not under a managed folder.
 
     Music.app sometimes fails to report `parent` for a moment, which flattens the tree and
     makes every managed playlist look like a root playlist. Writing such an index would make
     `music apply` create a second copy of every playlist.
     """
     present = {p["id"] for p in playlists}
-    marks = ",".join("?" * len(DESTINATIONS))
+    marks = ",".join("?" * len(ledger.destinations))
     stored = [
         str(r[0])
         for r in ledger.connection.execute(
             f"SELECT music_persistent_id FROM spotify_playlists WHERE music_persistent_id IS NOT "
             f"NULL AND group_name IN ({marks})",
-            tuple(DESTINATIONS),
+            tuple(ledger.destinations),
         )
     ]
     return [pid for pid in stored if pid in present and pid not in managed]
@@ -445,15 +445,16 @@ def index_music(
         )
         if confirm_folders:
             names = {p["id"]: p["name"] for p in playlists}
+            # Replace only local confirmations, including when a folder was removed.
+            c.execute("DELETE FROM music_folders")
             c.executemany(
-                """INSERT INTO music_folders VALUES(?,?,?,?) ON CONFLICT(group_name) DO UPDATE
-                SET persistent_id=excluded.persistent_id,name=excluded.name,
-                confirmed_at=excluded.confirmed_at""",
+                "INSERT INTO music_folders VALUES(?,?,?,?)",
                 [(g, fid, names[fid], now) for g, fid in folders.items()],
             )
     owned = _link_ownership(ledger)
     return {
         "folders": folders,
+        "folder_names": ledger.destinations,
         "folders_confirmed": confirm_folders,
         "playlists_indexed": len(playlists),
         "managed_playlists": len(managed),
@@ -540,7 +541,7 @@ def confirmed_folders(ledger: Ledger) -> dict[str, str]:
     rows = ledger.connection.execute(
         "SELECT group_name, persistent_id, name FROM music_folders"
     ).fetchall()
-    if any(ledger.destinations.get(r[0]) != r[2] for r in rows):
+    if {r[0]: r[2] for r in rows} != ledger.destinations:
         return {}
     return {str(r[0]): str(r[1]) for r in rows}
 
@@ -666,6 +667,7 @@ def build_report(ledger: Ledger, mappings: dict[str, str]) -> dict[str, Any]:
             {
                 "spotify_id": playlist_id,
                 "group": group,
+                "folder": ledger.destinations[group],
                 "name": name,
                 "destination": destination,
                 "tracks": rows_out,

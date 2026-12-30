@@ -212,6 +212,7 @@ def test_mapped_run_shares_tracks_and_skips_unreadable(ledger, source, target, t
         unreadable={"playlist3"},
     )
     tidal = TidalStub(target)
+    ledger.destinations = {"DJ": "Early", "Vibes": "After Hours"}
     mappings = {"playlist1": "DJ", "playlist3": "Vibes", "playlist2": "Vibes"}
     summary = run_mapped(spotify, tidal, ledger, mappings, "US", tmp_path / "reports")
     assert sorted(tidal.calls) == ["s1", "s2", "s3"]  # shared track matched once
@@ -223,6 +224,7 @@ def test_mapped_run_shares_tracks_and_skips_unreadable(ledger, source, target, t
     assert ledger.connection.execute("SELECT count(*) FROM tracks").fetchone()[0] == 3
     md = (tmp_path / "reports" / f"sync-{summary['id']}.md").read_text()
     assert "Two" in md and "unreadable" in md
+    assert "| Early |" in md and md.count("| After Hours |") == 2
 
 
 def test_mapped_run_stops_when_catalog_rate_limited(ledger, source, target, tmp_path):
@@ -274,7 +276,8 @@ def test_worksheet_never_assigns_groups_and_separates_unreadable(tmp_path):
         {"id": "b" * 22, "name": "Mapped", "group": "DJ", "readable": True, "items": 3},
         {"id": "c" * 22, "name": "Followed", "group": None, "readable": False, "items": 40},
     ]
-    text = mapping_worksheet(review)
+    text = mapping_worksheet(review, {"DJ": "Garage", "folder_b": "Hip Hop"})
+    assert "DJ = Garage" in text and "folder_b = Hip Hop" in text
     assert "#  " + "a" * 22 + ': ""' in text
     assert "b" * 22 + ": DJ" in text
     unreadable = text.split("Not readable")[1]

@@ -202,10 +202,12 @@ def test_review_items_group_unresolved_tracks_across_playlists(ledger, source, t
     items = [PlaylistItem(0, source), PlaylistItem(1, replace(source, id="s2", title="Hit"))]
     catalog = Catalog([near])
     run_playlist(Spotify(items), catalog, ledger, "playlist1", "US", "DJ")
+    ledger.destinations = {"DJ": "Café & Club"}
     data = review_items(ledger, {"playlist1": "DJ"})
+    assert data["folders"] == ["Café & Club"]
     assert {i["spotify"]["id"] for i in data["items"]} == {"s1", "s2"}
     first = next(i for i in data["items"] if i["spotify"]["id"] == "s1")
-    assert first["playlists"] == ["DJ / Test"]
+    assert first["playlists"] == ["Café & Club / Test"]
     assert first["candidates"][0]["id"] == "t9"
     assert "url" in first["candidates"][0]
     import_decisions(ledger, [{"spotify_id": "s1", "decision": "no_match"}], "US")

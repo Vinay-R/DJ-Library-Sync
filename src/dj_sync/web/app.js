@@ -52,7 +52,10 @@ let step = 0,
   discovered = [],
   creds = {};
 const active = () => c.library === "music";
-const names = () => Object.values(c.destinations).map(esc).join(" and ");
+const names = () =>
+  esc(new Intl.ListFormat("en").format(Object.values(c.destinations)));
+const folderNoun = () =>
+  Object.keys(c.destinations).length === 1 ? "folder" : "folders";
 const action = (id, text, cls = "") =>
   `<button data-do="${id}" class="${cls}">${text}</button>`;
 const heading = (title, desc) =>
@@ -63,7 +66,9 @@ const option = (val, title, current) =>
   `<option value="${esc(val)}" ${val === current ? "selected" : ""}>${esc(title)}</option>`;
 const groups = (current, skip = false) =>
   (skip ? option("", "Skip", current) : "") +
-  ["DJ", "Vibes"].map((g) => option(g, c.destinations[g], current)).join("");
+  Object.entries(c.destinations)
+    .map(([id, name]) => option(id, name, current))
+    .join("");
 const path = (id, title, value, remove = false) =>
   `<div class="path"><input aria-label="${title}" data-path="${id}" value="${esc(value)}" placeholder="Choose a folder or type its path"><button data-do="choose" data-for="${id}">${icon("folder")}Choose</button>${remove ? `<button data-do="remove" data-for="${id}" aria-label="Remove folder">${icon("close")}</button>` : ""}</div>`;
 const choice = (id, title, desc) =>
@@ -84,9 +89,45 @@ function library() {
       "rekordbox",
       "Import playlists directly from an XML file. Skip Music.",
     ) +
-    `<h2>Playlist folders</h2><p>Name the two folders that will hold your Spotify playlists.</p>
-     <div class="pair">${["DJ", "Vibes"].map((g) => `<label>${g} folder<span class="named">${icon("folder", 19)}<input maxlength="100" data-name="${g}" value="${esc(c.destinations[g])}"></span></label>`).join("")}</div>`
+    `<section class="playlist-folders" aria-labelledby="folders-title">
+      <div class="row"><h2 id="folders-title">Playlist folders</h2>
+      ${action("addFolder", icon("add", 17) + "Add folder", "add-folder")}</div>
+      <p>Name a folder for your Spotify playlists. Add more as needed.</p>
+      <div id="folder-list">${folderFields()}</div>
+    </section>`
   );
+}
+function folderFields() {
+  const entries = Object.entries(c.destinations);
+  return entries
+    .map(
+      ([id, name], i) => `<div class="inline">
+    <label class="named">${icon("folder", 19)}
+    <input aria-label="Playlist folder ${i + 1} name" data-name="${esc(id)}" maxlength="100" placeholder="Folder name" value="${esc(name)}" required></label>
+    ${entries.length > 1 ? `<button data-do="removeFolder" data-for="${esc(id)}" aria-label="Remove playlist folder ${i + 1}" title="Remove from setup">${icon("close")}</button>` : ""}
+  </div>`,
+    )
+    .join("");
+}
+function changeFolders(removeId) {
+  const ids = Object.keys(c.destinations);
+  let focusIndex = ids.length;
+  if (removeId) {
+    if (ids.length === 1) return;
+    if (Object.values(c.playlists).includes(removeId)) {
+      throw Error(
+        "In Playlists, move the playlists in this folder to another folder or choose Skip first.",
+      );
+    }
+    focusIndex = Math.min(ids.indexOf(removeId), ids.length - 2);
+    delete c.destinations[removeId];
+  } else {
+    // Keep assignments stable when other folders are renamed or removed.
+    c.destinations["folder_" + crypto.randomUUID()] = "";
+  }
+  checked = mirrorResult = preview = null;
+  $("#folder-list").innerHTML = folderFields();
+  return document.querySelectorAll("[data-name]")[focusIndex];
 }
 function storage() {
   return (
@@ -115,7 +156,16 @@ function credentials(id, title) {
 let accountView;
 const accountName = { spotify: "Spotify", tidal: "TIDAL" };
 const portalLink = (url, label) =>
-  `<a href="${url}" target="_blank" rel="noreferrer">${label} ↗</a>`;
+  state.nativeWindow
+    ? `<button class="link" data-do="copy" data-url="${esc(url)}" title="${esc(url)}">Copy ${label} link</button>`
+    : `<a href="${url}" target="_blank" rel="noreferrer">${label} ↗</a>`;
+function dashboard(service) {
+  const label = accountName[service] + " dashboard";
+  const link = portalLink(`https://developer.${service}.com/dashboard`, label);
+  return state.nativeWindow
+    ? `${link}, paste it into your browser’s address bar and press Return. Sign in`
+    : `Open the ${link} and sign in`;
+}
 const permissions = (list) =>
   list.map((scope) => `<code>${esc(scope)}</code>`).join(", ");
 function callbackLine(service) {
@@ -126,7 +176,7 @@ function callbackLine(service) {
 }
 function spotifyInstructions() {
   return `<ol class="instructions">
-  <li>${portalLink("https://developer.spotify.com/dashboard", "Open the Spotify dashboard")} and sign in with the <b>Premium</b> account that owns your playlists. If you already made an app for this library, open it and use the existing app instructions in step 4.</li>
+  <li>${dashboard("spotify")} with the <b>Premium</b> account that owns your playlists. If you already made an app for this library, open it and use the existing app instructions in step 4.</li>
   <li>Click <b>Create app</b>. Name it <b>My DJ Library</b>. For the description, try “Read my playlists to organize my personal DJ library.” Choose <b>Personal</b> if asked for a tier. If you see an API list, select <b>Web API</b> only.</li>
   <li>Under <b>Redirect URIs</b>, paste this address exactly. Click <b>Add</b> if shown. Leave optional website and mobile fields blank.
   ${callbackLine("spotify")}</li>
@@ -137,7 +187,7 @@ function spotifyInstructions() {
 }
 function tidalInstructions() {
   return `<ol class="instructions">
-  <li>${portalLink("https://developer.tidal.com/dashboard", "Open the TIDAL dashboard")} and sign in with your TIDAL account. On your first visit, review the guidelines and accept them if you agree.</li>
+  <li>${dashboard("tidal")} with your TIDAL account. On your first visit, review the guidelines and accept them if you agree.</li>
   <li>Click <b>Create New App</b>. Use a name like <b>My DJ Library</b>. If asked, describe how you use it, for example “Match tracks in my DJ library and sync my own playlists.” Already have an app for this library? Choose <b>View app</b>.</li>
   <li>Paste this address under <b>Redirect URIs</b> and click <b>Add</b> if shown. Complete the required fields, then click <b>Create</b> or <b>Save</b>. To add the address later, go to <b>View app → Settings → Edit</b> and save your changes.
   ${callbackLine("tidal")}</li>
@@ -151,7 +201,7 @@ function playlistAccess() {
   <h3 class="inline">${tidalLogo} TIDAL playlist access ${state.mirrors ? '<span class="ok">Login saved</span>' : ""}</h3>
   <p>Enable this to create playlists and add tracks on TIDAL. For catalog matching alone, skip to <b>Continue</b>.</p>
   <ol>
-  <li>In the ${portalLink("https://developer.tidal.com/dashboard", "TIDAL dashboard")}, select the same app, then <b>View app → Settings → Edit</b>.</li>
+  <li>Return to the TIDAL dashboard and select the same app, then <b>View app → Settings → Edit</b>.</li>
   <li>Under <b>Redirect URIs</b>, check that this address is saved. If asked for a login flow, choose <b>Authorization Code</b> with PKCE.
   ${callbackLine("tidal")}</li>
   <li>Under <b>Scopes</b>, enable ${permissions(state.tidalScopes)}. Click <b>Save</b>.</li>
@@ -163,7 +213,7 @@ function accountHelp(service) {
   const spotify = service === "spotify";
   return `<details class="connection-help"><summary>Having trouble with ${accountName[service]}?</summary>
  <p><b>Redirect error</b> · Compare the saved address with the one above, including the port and <code>/callback</code>. Keep <code>127.0.0.1</code>, avoid a trailing slash and click Save. The address belongs in the developer form. You don’t need to visit it.</p>
- <p><b>Login timed out</b> · Close the old approval tab. Keep this page open, click Connect again and use the newest tab.</p>
+ <p><b>Login timed out</b> · Close the old approval tab. Keep setup open, click Connect again and use the newest tab.</p>
  ${
    spotify
      ? `<p><b>Access denied</b> · Check that you used the same Premium account in both tabs and copied the Client ID. The app requests ${permissions(state.spotifyScopes)}.</p>
@@ -185,7 +235,7 @@ function accounts() {
   return (
     heading(
       "Connect your accounts",
-      "Create one developer app per service. Keep this tab open as you switch between dashboards.",
+      "Create one developer app per service. Keep setup open as you switch between dashboards.",
     ) +
     `<div class="account-switch" role="group" aria-label="Choose account">
  ${Object.entries(accountName)
@@ -229,6 +279,14 @@ let mirrorResult = null,
   stopAudio = false;
 const tidalLogo =
   '<svg width="24" height="20" viewBox="0 0 30 20" aria-hidden="true" fill="currentColor"><path d="m0 5 5-5 5 5-5 5z M10 5l5-5 5 5-5 5z M20 5l5-5 5 5-5 5z M10 15l5-5 5 5-5 5z"/></svg>';
+function mirrorTitle(row) {
+  return (
+    esc(row.name) +
+    (row.remote_name
+      ? `<small>On TIDAL as ${esc(row.remote_name)}</small>`
+      : "")
+  );
+}
 function mirrors() {
   const result = mirrorResult;
   let changes = "";
@@ -237,12 +295,12 @@ function mirrors() {
     const failed =
       result.details.filter((r) => !["verified", "preview"].includes(r.status))
         .length + result.not_planned.length;
-    changes = `<div class="mirrorlist">${result.details.map((r) => `<div class="fileline"><span>${esc(r.name)}</span><b>${esc(r.error || r.reason || (applied ? "Added " + r.added_count : (r.action === "create" ? "Create" : "Update") + " · +" + r.would_add))}</b></div>`).join("")}
+    changes = `<div class="mirrorlist">${result.details.map((r) => `<div class="fileline"><span>${mirrorTitle(r)}</span><b>${esc(r.error || r.reason || (applied ? "Added " + r.added_count : (r.action === "create" ? "Create" : "Update") + " · +" + r.would_add))}</b></div>`).join("")}
       ${result.not_planned.map((r) => `<p>${esc(r.reason)}</p>`).join("")}</div>
       <p>${applied ? result.tracks_added + " tracks added and verified." : result.would_add + " planned additions."} ${failed ? failed + " playlists need attention." : ""}</p>`;
   }
   return `<section class="guide"><h3 class="inline">${tidalLogo} Sync to TIDAL</h3>
-    <p>Mirror selected playlists as unlisted DJ or Vibes playlists. Only missing tracks are added.</p>
+    <p>Mirror selected playlists as unlisted TIDAL playlists. Only missing tracks are added.</p>
     ${changes}<div class="row">${state.mirrors ? action("tidalPreview", "Preview TIDAL changes") : action("mirrors", "Authorize TIDAL playlists")}
     ${result?.can_apply ? action("tidalApply", "Sync TIDAL", "primary") : ""}</div></section>`;
 }
@@ -381,7 +439,7 @@ function playlists() {
     ) +
     `<div class="stack"><div class="row">${action("discover", "Load from Spotify")}<b id="count">${Object.keys(c.playlists).length} selected</b></div>
     <input type="search" placeholder="Find a playlist" aria-label="Find a playlist" id="filter"><div class="tracklist">${playlistRows()}</div>
-    <div><h3>Add a playlist by link</h3><div class="path"><input id="url" aria-label="Spotify playlist link" placeholder="Spotify playlist URL or ID"><select id="group" aria-label="Folder for new playlist">${groups("DJ")}</select>${action("map", "Add")}</div></div>
+    <div><h3>Add a playlist by link</h3><div class="path"><input id="url" aria-label="Spotify playlist link" placeholder="Spotify playlist URL or ID"><select id="group" aria-label="Folder for new playlist">${groups(Object.keys(c.destinations)[0])}</select>${action("map", "Add")}</div></div>
     <div id="tidalPanel">${mirrors()}</div>
     <small>Skipping a previously mapped playlist leaves existing tracks and playlists in place.</small></div>`
   );
@@ -416,7 +474,7 @@ function fullReport(r, done) {
  ${
    tidal_sync
      ? `<details><summary>TIDAL · ${tidal_sync.playlists} ${tidal_sync.playlists === 1 ? "playlist" : "playlists"} · ${tidal_sync.additions} ${done ? "added" : "planned additions"}</summary>
- <div class="mirrorlist">${tidal_sync.details.map((e) => `<div class="fileline"><span>${esc(e.name)}</span><b>${["preview", "verified"].includes(e.status) ? "+" + e.count : esc(e.status)}</b></div>`).join("")}</div></details>`
+ <div class="mirrorlist">${tidal_sync.details.map((e) => `<div class="fileline"><span>${mirrorTitle(e)}</span><b>${["preview", "verified"].includes(e.status) ? "+" + e.count : esc(e.status)}</b></div>`).join("")}</div></details>`
      : ""
  }
  ${
@@ -468,7 +526,16 @@ function review() {
  ${ready() ? `<label class="tick"><input type="checkbox" id="full" ${fullSync() ? "checked" : ""}>Full sync with Tidaler and conversion</label>` : `<b>Local files only</b> · ${action("step4", "Set up Tidaler", "link")}`}
  ${fullSync() ? (state.mirrors ? `<label class="tick"><input type="checkbox" id="includeMirrors" ${withMirrors() ? "checked" : ""}>Add missing tracks to TIDAL playlists</label>` : `<p>To include TIDAL playlists, ${action("step3", "authorize in Playlists", "link")}.</p>`) : "<p>Only matching files on this Mac will be added to your library.</p>"}
  </section>` +
-    summary(0, active() ? "Music" : "rekordbox", names()) +
+    summary(
+      0,
+      active() ? "Music" : "rekordbox",
+      Object.values(c.destinations)
+        .map(
+          (name) =>
+            `<span class="review-folder">${icon("folder", 16)}${esc(name)}</span>`,
+        )
+        .join(""),
+    ) +
     summary(
       1,
       "Read from",
@@ -502,7 +569,7 @@ function review() {
     <div class="guide">${
       active()
         ? `<b>Prepare Music</b><p>Open Music. Under Settings → Files, turn on both organization and copying. Use File → New → Playlist Folder to create <b>${names()}</b> if needed.</p>
-    ${state.confirmed ? '<span class="ok">Folders confirmed</span>' : checked ? `<p>Found ${names()}. Confirm that these are the folders you want to use.</p>${action("confirm", "Confirm both folders")}` : action("index", "Check folders in Music")}`
+    ${state.confirmed ? '<span class="ok">Confirmed in Music</span>' : checked ? `<p>Found ${names()} in Music.</p>${action("confirm", "Confirm " + folderNoun())}` : action("index", "Check " + folderNoun() + " in Music")}`
         : `<b>rekordbox XML</b><p>${esc(c.rekordbox_xml)}</p>After export, select this file under Preferences → Advanced → Database → rekordbox xml.`
     }</div>
     ${
@@ -613,9 +680,9 @@ function modal() {
   $("#modal").innerHTML = `<h2 id="modal-title">Setup help</h2>
   <p>Use Spotify Premium and a TIDAL account for catalog matching. Each person creates their own developer apps. Only you approve logins.</p>
   <p>Continue from File storage saves your settings on this Mac. You can revisit any step, or skip account setup while you choose folders.</p>
-  <p>In Music, create two playlist folders using the exact names you enter. In rekordbox, import the XML after export.</p>
-  <p>Use Playlists to preview and sync TIDAL additions. In Audio files, set up Tidaler or import FLACs from Finder. Preview the queue in Review & sync. Only download music you have permission to save. See the <a href="https://github.com/Vinay-R/DJ-Library-Sync#readme" target="_blank" rel="noreferrer">project guide ↗</a>.</p>
-  <p>Close the local service when you’re done. It also exits after 30 minutes of inactivity.</p>${action("quit", "Quit setup")}`;
+  <p>Use + Add folder in Your library to organize playlists into more folders. In Music, create each playlist folder with the same name. In rekordbox, import the XML after export.</p>
+  <p>Use Playlists to preview and sync TIDAL additions. In Audio files, set up Tidaler or import FLACs from Finder. Preview the queue in Review & sync. Only download music you have permission to save. ${portalLink("https://github.com/Vinay-R/DJ-Library-Sync#readme", "project guide")}</p>
+  <p>${state.nativeWindow ? "Close this window or press Command + Q to quit DJ Library Sync." : "Close the local service when you’re done. It also exits after 30 minutes of inactivity."}</p>${action("quit", state.nativeWindow ? "Quit DJ Library Sync" : "Quit setup")}`;
   $("dialog").showModal();
 }
 document.addEventListener("input", (e) => {
@@ -681,6 +748,7 @@ async function perform(id, btn) {
   if (id === "quit" || (id === "next" && finalResult)) {
     $("dialog").close();
     await api("quit");
+    if (state.nativeWindow) return;
     sessionStorage.removeItem("setup");
     $("#page").innerHTML = heading(
       "Setup closed",
@@ -724,6 +792,8 @@ async function perform(id, btn) {
       .forEach((el) => el.setAttribute("aria-pressed", el.dataset.do === id));
     return;
   }
+  if (id === "addFolder" || id === "removeFolder")
+    return changeFolders(btn.dataset.for);
   if (id === "remove") {
     audioItems = [];
     selected.clear();
@@ -732,33 +802,40 @@ async function perform(id, btn) {
     return draw();
   }
   if (id === "choose" || id === "add") {
-    const selected = (await api("choose")).path;
-    if (!selected) return;
+    const pathChosen = (await api("choose")).path;
+    if (!pathChosen) return;
     audioItems = [];
     selected.clear();
     mirrorResult = null;
     const field = btn.dataset.for;
     if (id === "add") {
-      if (!c.music_dirs.includes(selected)) c.music_dirs.push(selected);
+      if (!c.music_dirs.includes(pathChosen)) c.music_dirs.push(pathChosen);
     } else
       setPath(
         field,
         field === "rekordbox_xml"
-          ? selected.replace(/\/$/, "") + "/rekordbox.xml"
-          : selected,
+          ? pathChosen.replace(/\/$/, "") + "/rekordbox.xml"
+          : pathChosen,
       );
     return draw();
   }
   if (id === "copy") {
     try {
       await navigator.clipboard.writeText(
-        btn.previousElementSibling.textContent,
+        btn.dataset.url || btn.previousElementSibling.textContent,
       );
+      const label = btn.textContent;
+      btn.disabled = true;
       btn.textContent = "Copied";
-      setTimeout(() => (btn.textContent = "Copy address"), 2200);
+      setTimeout(() => {
+        btn.textContent = label;
+        btn.disabled = false;
+      }, 2200);
     } catch {
       throw Error(
-        "Select the redirect address and press Command + C to copy it.",
+        btn.dataset.url
+          ? "Open this address in your browser — " + btn.dataset.url
+          : "Select the redirect address and press Command + C to copy it.",
       );
     }
     return;
@@ -922,7 +999,7 @@ async function perform(id, btn) {
     if (!Object.keys(c.playlists).length)
       throw Error("Choose at least one Spotify playlist in Playlists.");
     if (active() && !state.confirmed)
-      throw Error("Check and confirm both Music folders first.");
+      throw Error("Check and confirm your selection in Music first.");
     notice(
       "Checking playlists and scanning your library. Large playlists can take several minutes…",
       "wait",
@@ -988,8 +1065,8 @@ async function perform(id, btn) {
   notice(
     {
       discover: discovered.length + " playlists loaded.",
-      index: "Check the folder names before confirming.",
-      confirm: "Music folders confirmed.",
+      index: "Check your selection before confirming.",
+      confirm: "Confirmed in Music.",
 
       create: "Your storage folders are ready.",
     }[id] || "Connection verified.",
@@ -1003,14 +1080,16 @@ document.addEventListener("click", async (e) => {
   notice();
   const block = $("#app");
   block.inert = true;
+  let focusField;
   try {
-    await perform(id, btn);
+    focusField = await perform(id, btn);
   } catch (err) {
     notice(err.message, "error");
   } finally {
     busy = false;
     block.inert = false;
-    if (!$("dialog").open)
+    if (focusField instanceof HTMLInputElement) focusField.focus();
+    else if (!$("dialog").open)
       (document.contains(btn) && btn.closest("#page") ? btn : $("h1"))?.focus({
         preventScroll: true,
       });

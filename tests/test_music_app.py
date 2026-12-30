@@ -485,3 +485,20 @@ def test_custom_folder_names_require_fresh_confirmation(ledger):
     assert confirmed_folders(ledger) == {"DJ": "F-DJ", "Vibes": "F-VB"}
     ledger.destinations["DJ"] = "Other sets"
     assert not confirmed_folders(ledger)
+
+
+def test_confirm_folders_after_adding_and_removing(ledger):
+    from dj_sync.music_app import confirmed_folders
+
+    app = MusicApp(FakeRunner(catalog(), {}))
+    ledger.destinations = {"DJ": "Nu DJ Vibes"}
+    index_music(ledger, app, confirm_folders=True)
+    assert confirmed_folders(ledger) == {"DJ": "F-DJ"}
+    ledger.destinations.update({"extra": "Nu Vibes Vibes", "third": "Vibes"})
+    assert not confirmed_folders(ledger)
+    index_music(ledger, app, confirm_folders=True)
+    assert confirmed_folders(ledger) == {"DJ": "F-DJ", "extra": "F-VB", "third": "F-OLD"}
+    del ledger.destinations["extra"]
+    assert not confirmed_folders(ledger)
+    index_music(ledger, app, confirm_folders=True)
+    assert confirmed_folders(ledger) == {"DJ": "F-DJ", "third": "F-OLD"}

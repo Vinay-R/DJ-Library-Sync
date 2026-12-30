@@ -12,13 +12,13 @@ music_dirs: []
 playlists: {}
 # playlists:
 #   YOUR_SPOTIFY_PLAYLIST_ID: DJ
-#   ANOTHER_SPOTIFY_PLAYLIST_ID: Vibes
+#   ANOTHER_SPOTIFY_PLAYLIST_ID: Folder2  # only with Folder2 enabled below
 # GUI preferences. Destination names also apply to Music indexing and rekordbox XML.
 # library: music  # music | rekordbox
 # destinations:
 #   DJ: DJ Sets
-#   Vibes: Listening
-# originals_dir: ~/Music/Tidal-DL/FLAC  # apply separately to Tidaler from Review
+#   Folder2: Listening  # optional
+# originals_dir: ~/Music/Tidal-DL/FLAC  # apply separately to Tidaler from Audio files
 # Tidaler-driven downloads (see README). Paths are relative to this file or absolute.
 # tidaler_bin: .venv-tidaler/bin/tidaler
 # aiff_dir: ~/Music/Tidal-DL/AIFF     # converted files; rekordbox-only people point rekordbox here

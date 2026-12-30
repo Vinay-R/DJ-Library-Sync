@@ -188,13 +188,14 @@ class Setup:
             else settings.download_base_path
         )
         return {
+            "nativeWindow": FROZEN,
             "config": {
                 "library": raw.get(
                     "library", "rekordbox" if c.output_format == "flac" else "music"
                 ),
                 "destinations": c.destinations
                 if self.path.exists()
-                else {"DJ": "DJ Sets", "Vibes": "Listening"},
+                else {"DJ": "DJ Sets"},
                 "music_dirs": music,
                 "aiff_dir": str(c.aiff_dir.absolute()),
                 "originals_dir": str(originals.absolute()),
@@ -502,6 +503,9 @@ class Server(ThreadingHTTPServer):
         self.url = "http://" + self.host
 
     def service_actions(self) -> None:
+        # In the Mac bundle the window owns the service lifetime.
+        if FROZEN:
+            return
         if not self.busy.locked() and time.monotonic() - self.active > 1800:
             self.active = time.monotonic()
             threading.Thread(target=self.shutdown, daemon=True).start()
@@ -614,8 +618,13 @@ def main() -> None:
             "PATH", ""
         )
     with Server(Path.cwd()) as server:
-        webbrowser.open(server.url + "/#" + server.secret)
-        server.serve_forever()
+        if FROZEN:
+            from .mac_window import run_window
+
+            run_window(server, Path(sys._MEIPASS) / "DJWindow.dylib")  # type: ignore[attr-defined]
+        else:
+            webbrowser.open(server.url + "/#" + server.secret)
+            server.serve_forever()
 
 
 if __name__ == "__main__":

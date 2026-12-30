@@ -214,3 +214,11 @@ def test_export_custom_names_preserves_folder_permissions(ledger, seeded, tmp_pa
     write_rekordbox_xml(ledger, {"playlist1": "DJ"}, out)
     assert ET.parse(out).find("./PLAYLISTS/NODE/NODE").get("Name") == "Club & Café"
     assert folder.stat().st_mode & 0o777 == 0o755
+
+
+def test_export_to_added_folder(ledger, seeded, tmp_path):
+    ledger.destinations = {"DJ": "My sets", "folder_b": "Chill", "folder_c": "Road & Trip"}
+    out = tmp_path / "sets.xml"
+    write_rekordbox_xml(ledger, {"playlist1": "folder_c"}, out)
+    folders = ET.parse(out).findall("./PLAYLISTS/NODE/NODE")
+    assert [folder.get("Name") for folder in folders] == ["Road & Trip"]

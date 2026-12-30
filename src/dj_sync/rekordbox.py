@@ -17,7 +17,7 @@ from .config import DESTINATIONS
 from .db import Ledger
 from .storage import atomic_text
 
-PRODUCT = {"Name": "DJ Library Sync", "Version": "0.1.0", "Company": ""}
+PRODUCT = {"Name": "DJ Library Sync", "Version": "0.1.3", "Company": ""}
 KINDS = {
     ".aiff": "AIFF File",
     ".aif": "AIFF File",
@@ -237,12 +237,15 @@ def render_xml(export: dict[str, Any], names: dict[str, str] | None = None) -> s
             groups.setdefault(playlist["group"], []).append(playlist)
     root_node = ET.SubElement(tree, "NODE", Type="0", Name="ROOT", Count=str(len(groups)))
     ids = export["ids"]
-    for group in sorted(groups, key=lambda g: list(DESTINATIONS).index(g)):
+    destinations = names or DESTINATIONS
+    for group in destinations:
+        if group not in groups:
+            continue
         folder = ET.SubElement(
             root_node,
             "NODE",
             Type="0",
-            Name=(names or DESTINATIONS)[group],
+            Name=destinations[group],
             Count=str(len(groups[group])),
         )
         seen: dict[str, int] = {}

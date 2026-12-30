@@ -309,7 +309,9 @@ def download_plan(
             if track_row[0] not in entry["track_ids"]:
                 entry["track_ids"].append(track_row[0])
                 entry["spotify_ids"].append(src["id"])
-            entry["playlists"].append(f"{group} / {report['playlist']['name']}")
+            entry["playlists"].append(
+                f"{ledger.destinations[group]} / {report['playlist']['name']}"
+            )
     for entry in groups.values():
         meta = c.execute(
             "SELECT metadata_json FROM service_tracks WHERE service='tidal' AND service_id=?",

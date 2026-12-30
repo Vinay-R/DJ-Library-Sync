@@ -155,7 +155,9 @@ def test_import_validates_and_clears(ledger):
 
 def test_page_data_sorts_each_playlist_by_energy(ledger):
     seed(ledger, {"Hard": ("DJ", [("T1", 1), ("T2", 9), ("T3", 5)])})
+    ledger.destinations = {"DJ": "Festival"}
     data = energy.page_data(ledger, {})
+    assert data["destinations"] == {"DJ": "Festival"}
     rows = data["playlists"][0]["tracks"]
     assert [r["id"] for r in rows] == ["T2", "T3", "T1"]
     assert [r["guess"] for r in rows] == [5, 3, 1]

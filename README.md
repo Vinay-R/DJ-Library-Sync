@@ -1,7 +1,8 @@
 # DJ Library Sync
 
-Turn your Spotify playlists into a DJ library in Music or rekordbox. The Mac app checks
-your existing files, previews changes and can also sync playlists to TIDAL.
+DJ Library Sync is a **standalone Mac app** that turns your Spotify playlists into a
+DJ library in Music or rekordbox. Choose your folders, preview changes and sync
+playlists to TIDAL from one window.
 
 **[Download DJ Library Sync for Mac](https://github.com/Vinay-R/DJ-Library-Sync/releases/latest/download/DJ-Library-Sync-arm64.zip)** · Apple silicon (M-series) · [Release notes](https://github.com/Vinay-R/DJ-Library-Sync/releases/latest)
 
@@ -11,8 +12,13 @@ your existing files, previews changes and can also sync playlists to TIDAL.
 2. Drag **DJ Library Sync** into **Applications**.
 3. Open **Applications** and double-click **DJ Library Sync**. If macOS asks you to confirm, click **Open**.
 
-Apple has notarized this signed app. Setup opens in your browser and runs on your
-Mac. You don’t need Terminal, a coding agent or separate software installs.
+**Updating from an earlier version?** Quit DJ Library Sync, then replace the old app
+in Applications. Your saved settings and playlist assignments stay on this Mac.
+
+Apple has notarized this signed app. You don’t need Terminal or a coding agent.
+Setup and sync run in the app. Only Spotify and TIDAL sign-in and consent open
+your browser automatically. The **Accounts** step also gives you links to copy into
+your browser for one-time developer setup.
 
 **First sync** — Have your Spotify Premium and TIDAL accounts ready. The **Accounts**
 step walks you through creating your developer apps and finding the keys. Choose which
@@ -23,18 +29,24 @@ playlists to sync, then open **Review & sync** and click **Preview sync** before
 <details>
 <summary><strong>Walk through all six setup steps</strong></summary>
 
-1. Choose Music or rekordbox. Name your two playlist folders. For Music, create the
-   folders using the same names in File → New → Playlist Folder.
+1. Choose Music or rekordbox. Name your first playlist folder. Use **+ Add folder**
+   for each additional folder. In Music, create each one with the same name under
+   File → New → Playlist Folder. You can remove an unused folder from setup with **×**.
+   Reassign its playlists or choose **Skip** first. This leaves the folder in Music intact.
 2. Select your existing music folders. You can use **Choose**, type a path, or create
    new storage folders on the review screen. Scans only read existing audio.
-3. In **Accounts**, follow the numbered **Spotify** and **TIDAL** guides. Each opens
-   the developer dashboard in a new tab. Use **Copy address** for each service’s own
-   redirect URI. Paste only the Spotify Client ID. For TIDAL, paste the Client ID and
+3. In **Accounts**, follow the numbered **Spotify** and **TIDAL** guides. Use
+   **Copy Spotify dashboard link** or **Copy TIDAL dashboard link** and paste the link
+   in your browser for one-time developer setup. Use **Copy address** for each
+   service’s own redirect URI. Paste only the Spotify Client ID. For TIDAL, paste the Client ID and
    Client Secret from the same app. Connect each account and use **Having trouble**
    for help with redirects, credentials and permissions. You can save settings before signing in.
-4. In **Playlists**, load Spotify playlists or paste links and choose their folders.
-   To include TIDAL mirrors, choose **Authorize TIDAL playlists**. You can preview
-   and sync them here on their own, or include them in the full sync.
+4. In **Playlists**, choose **Load from Spotify** or **Add a playlist by link**.
+   Both menus use the folder names you entered in **Your library**. You can go back
+   there to add or rename folders. Renaming a folder keeps its playlist assignments.
+   To include TIDAL mirrors, choose **Authorize TIDAL playlists**. New mirrors use
+   `Folder name / Playlist name`. If you rename a folder, the app shows the existing
+   TIDAL title below the new label and keeps syncing to that same playlist.
 5. In **Audio files**, quit any separate Tidaler app. Choose **Set up Tidaler** if
    shown. This updates shared Tidaler settings for the originals folder, lossless
    quality and filenames with track IDs. Choose **Sign in to Tidaler** and finish
@@ -42,7 +54,7 @@ playlists to sync, then open **Review & sync** and click **Preview sync** before
    if the page says “Oops”. Keep that address private. This login is separate from
    TIDAL developer access. For your own FLAC files, you can also use Finder import.
 6. In **Review & sync**, create any missing folders. For Music, check and confirm
-   both playlist folders. Select **Full sync with Tidaler and conversion** and decide
+   your playlist folders. Select **Full sync with Tidaler and conversion** and decide
    whether to add missing tracks to TIDAL playlists. Choose **Preview sync**.
    Review the queue, batch limit and destinations. Only approve tracks you have
    permission to download. **Run full sync** runs the existing `dj-sync run` command
@@ -68,8 +80,8 @@ macOS may ask for permission to access your folders or control Music.
 
 The bundled Tidaler CLI shares settings and login with other Tidaler installs.
 Keep the settings directory private. The bundle stores configuration, credentials and
-the local index in `~/Library/Application Support/DJ Library Sync/`. Use **Setup help →
-Quit setup** to stop the local service. It also stops after 30 minutes of inactivity.
+the local index in `~/Library/Application Support/DJ Library Sync/`. Close the app window or
+press **Command + Q** to stop the local service. Let any running sync finish first.
 
 </details>
 
@@ -77,12 +89,13 @@ Quit setup** to stop the local service. It also stops after 30 minutes of inacti
 <summary><strong>Build the Mac app from source (developers)</strong></summary>
 
 For an existing source checkout, run `.venv/bin/python -m dj_sync.setup_gui` from the
-repo root after installation. This uses that checkout’s config and .env. Saving re-formats
-config.yaml and removes YAML comments. The original CLI defaults still apply to older
-configurations without a `destinations` setting.
+repo root after installation. This developer preview opens in the browser and uses
+that checkout’s config and .env. Saving reformats config.yaml and removes YAML comments.
+The original CLI defaults still apply to older configurations without a `destinations` setting.
 
 To build the app on a Mac with Xcode command-line tools, install the project and PyInstaller
-in a local virtual environment and run the build script.
+in a local virtual environment and run the build script. It compiles the native AppKit and
+WKWebView window and bundles it with the local setup service.
 
 ```sh
 python3.13 -m venv .venv
@@ -120,12 +133,12 @@ If you installed the Mac app, you can skip the rest of this README.
 
 Curate your music in Spotify and let the command-line tool keep the rest in step.
 
-- **TIDAL:** every Spotify playlist you map gets an unlisted mirror on TIDAL ("DJ / name" or "Vibes / name").
+- **TIDAL:** every Spotify playlist you map gets an unlisted mirror on TIDAL named `Folder name / Playlist name`.
 - **Your files:** tracks you don't already own are downloaded with [Tidaler](https://pypi.org/project/tidaler/) from your own TIDAL subscription, then converted to the format you pick (AIFF by default; WAV, ALAC or FLAC also work; max 24-bit / 48 kHz) with tags and cover art.
-- **Music.app:** each mapped playlist is mirrored into one of two playlist folders, so rekordbox and your USB sticks pick it up from there.
+- **Music.app:** each mapped playlist is mirrored into one of your configured playlist folders, so rekordbox and your USB sticks pick it up from there.
 - **rekordbox directly:** if you don't use Music.app, the same playlists are written to a rekordbox XML that rekordbox imports from its Preferences, one playlist per mapped Spotify playlist, pointing at the files on disk.
 
-It never deletes or rewrites audio you already have, never touches playlists outside its two Music.app folders, and only ever **adds** to playlists. Every command that changes something is a dry run until you pass an `--apply` flag.
+It never deletes or rewrites audio you already have, never touches playlists outside the configured Music.app folders, and only ever **adds** to playlists. Every command that changes something is a dry run until you pass an `--apply` flag.
 
 It runs locally on a Mac. Nothing is hosted.
 
@@ -151,12 +164,15 @@ Skip this section if you build your final playlists in rekordbox and only want t
 
 In Music → Settings → Files, turn on **Keep Music Media folder organized** and **Copy files to Music Media folder when adding to library**. The tool relies on Music.app making its own copy of each import.
 
-Create two playlist folders (File → New → Playlist Folder) named exactly:
+Use File → New → Playlist Folder to create a folder for each name in `destinations`. If you have no custom settings, the CLI uses these defaults.
 
 - `Nu DJ Vibes` (receives your playlists mapped as `DJ`)
 - `Nu Vibes Vibes` (receives your playlists mapped as `Vibes`)
 
-These are the CLI defaults. Customize them with the setup wizard or the `destinations` setting in config.yaml. After changing names, check and confirm the Music folders again.
+These are the CLI defaults. The Mac app starts with one folder called `DJ Sets`.
+To customize the CLI, set `destinations` in `config.yaml` and use the same folder IDs
+under `playlists`. After adding, removing or renaming a folder, check and confirm
+your Music folders again.
 
 ---
 
@@ -192,7 +208,7 @@ You are helping a person install DJ Library Sync on their own Mac. Their library
 2. **Dry run first, then a small live step, then the rest.** Every write command defaults to a preview. Use `--limit`, `--only`, `--playlist` and `--max-writes` for the first live runs, read the result back, then widen.
 3. **Never delete, move or retag the person's existing audio, and never write to playlists outside the two managed folders.** The tool enforces this; don't work around it.
 4. **Don't commit anything under `data/`, `config.yaml` or `.env`.** They're git-ignored on purpose: they hold the person's library, tokens and playlist IDs.
-5. **The person decides which playlists map to `DJ` and which to `Vibes`.** Spotify's API doesn't expose playlist folders, so don't guess from names. Ask them.
+5. **The person chooses a folder for each playlist.** Spotify's API doesn't expose playlist folders, so don't guess from names. Ask them.
 6. **Let the person do every browser login themselves.** That covers Spotify consent, TIDAL consent and `tidaler login`. You start the command; they click through.
 
 ### Before you start: the briefing
@@ -227,7 +243,7 @@ Then ask two questions and write the answers down; they change which steps apply
 
 | Answer | What the tool does for them | Steps |
 |---|---|---|
-| **Music.app** | Downloads missing tracks as AIFF, imports them, and builds one Music.app playlist per mapped Spotify playlist inside two folders. rekordbox then reads the Music.app library. | All steps. They need the two Music.app folders and settings from "Music.app settings" above. |
+| **Music.app** | Downloads missing tracks as AIFF, imports them, and builds one Music.app playlist per mapped Spotify playlist inside the configured folders. rekordbox then reads the Music.app library. | All steps. They need the configured Music.app folders and settings from "Music.app settings" above. |
 | **rekordbox directly** | Downloads missing tracks as tagged AIFFs into `aiff_dir`, then writes a rekordbox XML with one playlist per mapped Spotify playlist, in Spotify order, pointing at the AIFFs and at tracks already on disk. rekordbox imports playlists from that XML (Preferences → Advanced → Database → rekordbox xml). The tool never writes to rekordbox's own database, and rekordbox's XML import adds tracks but does not update ones already in its collection. | Skip the Music.app settings, step 7's `music index`, and step 9; do step 9b instead. Set `music_dirs` to the folder rekordbox already uses so owned tracks aren't downloaded twice. Use `run --no-music --rekordbox-xml` in step 10. |
 
 **Do they already have Tidaler?** Run `.venv/bin/dj-sync doctor` after step 1; its `tidaler.found` block reports a GUI app in `/Applications`, a `tidaler` on PATH, and whether `~/.config/tidaler` already holds settings and a login. If a login is present, they don't need to log in again: the CLI this tool installs shares that config. Its `tidaler.fixes` list holds the exact commands still to run; an empty list means Tidaler is ready.
@@ -266,17 +282,14 @@ Check: both succeed. The second command needs the TIDAL app to allow the user-lo
 
 **4. Map playlists.**
 
-The code needs nothing special about how their Spotify is organised. Every playlist they list in `config.yaml` gets a TIDAL mirror and a Music.app playlist; the group only decides where:
-
-| Group | TIDAL mirror | Music.app folder |
-|---|---|---|
-| `DJ` | `DJ / <name>` | `Nu DJ Vibes` |
-| `Vibes` | `Vibes / <name>` | `Nu Vibes Vibes` |
-
-Nothing else differs between the two. The original author kept DJ sets and listening playlists apart; if the person has no such split, map everything they want on their USB sticks as `DJ`.
+Choose one or more folder names with the person. Use the same folder IDs in
+`destinations` and `playlists` in `config.yaml`. For example, with `DJ: Sunset Sessions`
+under `destinations`, mapping a playlist called `Golden Hour` to `DJ` places it in
+`Sunset Sessions` in Music or rekordbox. Its new TIDAL mirror is called
+`Sunset Sessions / Golden Hour`. An existing TIDAL playlist keeps its original name.
 
 1. Run `.venv/bin/dj-sync playlists`. It writes `data/playlist-mapping-worksheet.yaml` listing their Spotify playlists, with the ones this app can read separated from the ones it can't.
-2. Explain the table above, then ask which playlists to include and which group each gets. Copy those lines into `config.yaml` under `playlists:`. Keys may be bare 22-character IDs, `spotify:playlist:` URIs or `open.spotify.com/playlist/...` links; the tool normalises them.
+2. Ask which playlists to include and which folder each gets. Copy those lines into `config.yaml` under `playlists:`. Keys may be bare 22-character IDs, `spotify:playlist:` URIs or `open.spotify.com/playlist/...` links; the tool normalises them.
 3. Set `music_dirs` to where their music already is, from briefing question 5. Music.app people: the Music media folder, usually `~/Music/Music/Media.localized/Music` (check Music → Settings → Files). rekordbox people: every folder rekordbox's collection points at; list each one. The scan is read-only; it exists so tracks they already own aren't downloaded again.
 
 **Ownership matters.** A Development Mode app can only read playlists the person **owns or collaborates on**. Playlists made by Spotify, by a friend, or merely followed return 403. The worksheet marks these "Not readable". If a DJ set lives in one, the person copies it into a playlist of their own first.
@@ -285,7 +298,7 @@ Check: `.venv/bin/dj-sync sync --mapped` completes and prints match counts. It i
 **5. TIDAL mirrors.**
 ```sh
 .venv/bin/dj-sync tidal-sync              # preview
-.venv/bin/dj-sync tidal-sync --apply      # creates unlisted "DJ / …" and "Vibes / …" playlists and adds the matched tracks
+.venv/bin/dj-sync tidal-sync --apply      # creates unlisted "Folder name / Playlist name" mirrors and adds the matched tracks
 ```
 Check: a repeat `--apply` makes 0 writes.
 
@@ -327,7 +340,7 @@ Check: `.venv/bin/dj-sync doctor` shows Tidaler installed, `track_id_in_filename
 .venv/bin/dj-sync local scan && .venv/bin/dj-sync local match
 .venv/bin/dj-sync music index        # Music.app people only; first run triggers macOS's "allow Terminal to control Music" prompt
 ```
-Check: `local match` reports how many mapped tracks are already owned. For Music.app people, `music index` reports one `Nu DJ Vibes` and one `Nu Vibes Vibes` folder; once the person confirms those are the right folders, run `.venv/bin/dj-sync music index --confirm-folders`. rekordbox-only people skip `music index` entirely.
+Check: `local match` reports how many mapped tracks are already owned. For Music.app people, `music index` reports each configured folder once; once the person confirms those are the right folders, run `.venv/bin/dj-sync music index --confirm-folders`. rekordbox-only people skip `music index` entirely.
 
 **8. Downloads, ramped.**
 ```sh
@@ -360,7 +373,7 @@ Check: in Music.app the playlist exists inside the right folder with its tracks 
 .venv/bin/dj-sync rekordbox export        # writes data/rekordbox/rekordbox.xml; no network, nothing else written
 ```
 The output lists how many tracks were placed, how many are still missing per playlist (not downloaded yet, or no TIDAL match), and the exact clicks in rekordbox: Preferences → Advanced → Database → rekordbox xml → Imported Library, choose the file; then in the browser tree expand "rekordbox xml", right-click a playlist, "Import Playlist". The person does the rekordbox clicks. To keep the file somewhere rekordbox already watches, set `rekordbox_xml` in `config.yaml`.
-Check: in rekordbox the playlist appears under `Nu DJ Vibes` or `Nu Vibes Vibes` in the rekordbox xml node with the expected count, and importing it shows the tracks with artwork. A repeat export produces an identical file.
+Check: in rekordbox the playlist appears under its assigned folder in the rekordbox xml node with the expected count, and importing it shows the tracks with artwork. A repeat export produces an identical file.
 
 **10. Steady state.** From now on, after editing playlists in Spotify, run one of:
 ```sh
@@ -368,7 +381,7 @@ Check: in rekordbox the playlist appears under `Nu DJ Vibes` or `Nu Vibes Vibes`
 .venv/bin/dj-sync run --no-music --rekordbox-xml --apply-tidal --apply-download        # rekordbox only
 ```
 After a rekordbox run, re-import the changed playlists from the rekordbox xml node; rekordbox doesn't do that on its own.
-Without `--no-music`, `run` stops before downloading if Music.app's folders were never confirmed, because the Music.app index runs first. Re-run it if more than 50 tracks were missing. A new Spotify playlist needs a `DJ`/`Vibes` line in `config.yaml` first.
+Without `--no-music`, `run` stops before downloading if Music.app's folders were never confirmed, because the Music.app index runs first. Re-run it if more than 50 tracks were missing. A new Spotify playlist needs a folder assignment in `config.yaml` first.
 
 ### When something goes wrong
 
@@ -378,14 +391,14 @@ Without `--no-music`, `run` stops before downloading if Music.app's folders were
 | TIDAL browser login ends on an error page; "error 1002" | The TIDAL developer app isn't enabled for user login (Authorization Code flow). Check the portal for redirect URI and scopes; if there's no such option, the person asks TIDAL. Skip step 5 until then. |
 | "Tidaler's quality_audio is 'HIGH'" / `lossless: false` in doctor | `.venv-tidaler/bin/tidaler cfg quality_audio HI_RES_LOSSLESS` |
 | "Tidaler's format_track must contain {track_id}" | Run the `cfg format_track` line from step 6. |
-| "Invalid config: …" | The message names the key or playlist. Playlist keys may be IDs, URIs or open.spotify.com links; values must be `DJ` or `Vibes`. |
+| "Invalid config: …" | The message names the key or playlist. Playlist keys may be IDs, URIs or open.spotify.com links; values must match an ID in `destinations` (default `DJ` or `Vibes`). |
 | "Tidaler's GUI app is running" | Quit the Tidaler app, then re-run. |
 | "macOS blocked Automation access to Music" | System Settings → Privacy & Security → Automation: allow the terminal app to control Music. |
 | "Music.app is not running" | Open Music.app, or use `run --no-music` if their playlists live in rekordbox. |
 | `run` stops at `music_index` with "Run `dj-sync music index --confirm-folders`" | Music.app people: do step 7. rekordbox-only people: add `--no-music`. |
 | Tidaler asks to log in, or the run says to run `tidaler login` | The person runs `.venv-tidaler/bin/tidaler login`. |
-| "Expected exactly one folder playlist named …" | Create (or de-duplicate) the two folders exactly as named above. |
-| "Music.app reported … playlist(s) outside Nu DJ Vibes …" | Music.app returned an incomplete playlist list. Wait a minute and retry. If it persists, a linked playlist was moved out of its folder. |
+| "Expected exactly one folder playlist named …" | Create (or de-duplicate) each folder using the configured name. |
+| "Music.app reported … playlist(s) outside the managed folders …" | Music.app returned an incomplete playlist list. Wait a minute and retry. If it persists, a linked playlist was moved out of its folder. |
 | Spotify 403 on a playlist | The person doesn't own or collaborate on it. Copy it into a playlist they own. |
 | Tracks stay in review / no TIDAL match | See "Review page" below. |
 | A cover is missing in Music.app | `.venv/bin/dj-sync music artwork --apply` |
@@ -426,7 +439,7 @@ Stars the person set themselves are never replaced by a guess.
 | `download [--apply]` | Tidaler folder, output folder | Downloads missing tracks, verifies by tags, converts to `output_format`; deletes originals only if `delete_originals: true` |
 | `songs` | one report file | Ready / in progress / can't download, per song, with the reason |
 | `music index [--confirm-folders]` / `music report` | `data/` ledger | Reads Music.app (read-only) |
-| `music apply [--apply]` | Music.app | Creates playlists in the two folders, adds and imports tracks |
+| `music apply [--apply]` | Music.app | Creates playlists in the configured folders, adds and imports tracks |
 | `music artwork [--apply]` | covers of the tool's imports | Repairs missing covers |
 | `run [--apply-…] [--no-music] [--rekordbox-xml]` | as flagged | Whole pipeline; each write surface has its own flag; `--no-music` skips the three Music.app stages; `--rekordbox-xml` writes the XML last |
 | `rekordbox export [--out]` | one XML file (`rekordbox_xml`) | Every mapped playlist as a rekordbox XML tree pointing at files on disk |

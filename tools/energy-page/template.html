@@ -127,6 +127,7 @@ h1 { font: 700 clamp(28px, 4vw, 38px)/1 var(--font-display); letter-spacing: .01
     return n;
   };
   const mmss = (ms) => ms == null ? "" : `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, "0")}`;
+  const folders = DATA.destinations ?? Object.fromEntries(DATA.playlists.map(p => [p.group, p.group]));
   const plName = Object.fromEntries(DATA.playlists.map((p) => [p.id, p.name]));
   const shard = (id) => "ratings/" + id.slice(-1).toLowerCase() + "/items";
 
@@ -205,10 +206,9 @@ h1 { font: 700 clamp(28px, 4vw, 38px)/1 var(--font-display); letter-spacing: .01
   }
 
   function renderRail() {
-    const groups = [["DJ", "DJ"], ["Vibes", "Vibes"]];
     const rail = $("rail"); rail.replaceChildren();
     const picker = $("picker"); picker.replaceChildren();
-    for (const [g, label] of groups) {
+    for (const [g, label] of Object.entries(folders)) {
       const list = DATA.playlists.filter((p) => p.group === g);
       if (!list.length) continue;
       rail.append(el("h2", {}, label));
@@ -236,7 +236,7 @@ h1 { font: 700 clamp(28px, 4vw, 38px)/1 var(--font-display); letter-spacing: .01
     if (!p) { $("rows").replaceChildren(el("div", { class: "empty" }, "No playlists in this export.")); return; }
     const { n, mine } = counts(p);
     $("pl-name").textContent = p.name;
-    $("pl-sub").textContent = `${p.group} · ${p.tracks.length} tracks · ${mine} with your stars`;
+    $("pl-sub").textContent = `${folders[p.group]} · ${p.tracks.length} tracks · ${mine} with your stars`;
     const total = n.slice(1).reduce((a, b) => a + b, 0) || 1;
     $("dist").replaceChildren(...[5, 4, 3, 2, 1].map((k) => el("span", { title: `${n[k]} × ${NAMES[k]}`, style: `width:${(100 * n[k]) / total}%;background:var(--e${k})` })));
     const openOnly = $("open-only").checked;

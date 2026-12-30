@@ -73,13 +73,33 @@ class Config:
             raise SyncError(
                 f"Invalid config: unknown key(s) {sorted(unknown)}. Allowed keys: {sorted(KEYS)}."
             )
+        # Keep existing CLI defaults when an older config has no custom destinations.
+        names = raw.get("destinations", DESTINATIONS)
+        if not isinstance(names, dict) or not names:
+            raise SyncError("Name at least one playlist folder.")
+        seen = set()
+        for group, name in names.items():
+            if not isinstance(group, str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", group):
+                raise SyncError("Invalid playlist folder identifier.")
+            if (
+                not isinstance(name, str)
+                or not name
+                or name.strip() != name
+                or len(name) > 100
+                or not name.isprintable()
+                or "/" in name
+            ):
+                raise SyncError("Give each folder a name of 1–100 characters without slashes.")
+            if name.casefold() in seen:
+                raise SyncError("Give each playlist folder a different name.")
+            seen.add(name.casefold())
         mappings_raw = raw.get("playlists")
         if mappings_raw is None:
             mappings_raw = {}
         if not isinstance(mappings_raw, dict):
             raise SyncError(
                 "Invalid config: `playlists` must be a mapping of Spotify playlist ID (or "
-                "open.spotify.com link) to DJ or Vibes, e.g. `37i9dQZF1DXcBWIGoYBM5M: DJ`."
+                "open.spotify.com link) to a folder ID, e.g. `37i9dQZF1DXcBWIGoYBM5M: DJ`."
             )
         mappings: dict[str, str] = {}
         for key, value in mappings_raw.items():
@@ -90,33 +110,15 @@ class Config:
                     f"Invalid config: playlist key {str(key)!r} is not a Spotify playlist ID, "
                     "URI or open.spotify.com link."
                 ) from exc
-            if not isinstance(value, str) or value not in DESTINATIONS:
+            if not isinstance(value, str) or value not in names:
                 raise SyncError(
                     f"Invalid config: playlist {pid} is mapped to {value!r}; use one of "
-                    f"{sorted(DESTINATIONS)}."
+                    f"{sorted(names)}."
                 )
             if pid in mappings:
                 raise SyncError(f"Invalid config: playlist {pid} is listed twice.")
             mappings[pid] = value
         try:
-            names = raw.get("destinations", DESTINATIONS)
-            if (
-                not isinstance(names, dict)
-                or names.keys() != DESTINATIONS.keys()
-                or any(
-                    not isinstance(n, str)
-                    or not n.strip()
-                    or n.strip() != n
-                    or len(n) > 100
-                    or not n.isprintable()
-                    or "/" in n
-                    for n in names.values()
-                )
-                or len({n.casefold() for n in names.values()}) != 2
-            ):
-                raise ValueError(
-                    "Enter two different folder names without slashes (up to 100 characters)"
-                )
             library = raw.get("library", "music")
             if library not in ("music", "rekordbox"):
                 raise ValueError("Choose Music or rekordbox")

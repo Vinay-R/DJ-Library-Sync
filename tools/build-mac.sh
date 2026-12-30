@@ -3,6 +3,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build/icon.iconset build/audio-tools
+clang -mmacosx-version-min=11.0 -fobjc-arc -dynamiclib -framework Cocoa -framework WebKit \
+    -install_name '@rpath/DJWindow.dylib' tools/MacWindow.m -o build/DJWindow.dylib
 sh tools/build-tidaler.sh
 .venv/bin/python - <<'PYTHON'
 from pathlib import Path
@@ -24,6 +26,7 @@ else
 fi
 .venv/bin/pyinstaller "$@" --noconfirm --windowed --onedir --name "DJ Library Sync" \
     --osx-bundle-identifier com.vinayr.djlibrarysync --icon build/DJ.icns \
+    --add-binary "build/DJWindow.dylib:." \
     --add-binary "build/audio-tools/tidaler:audio-tools" --add-data "build/notices:notices" \
     --add-binary "build/audio-tools/ffmpeg:audio-tools" --add-data "tools/notices:notices" \
     --add-data "src/dj_sync/web:dj_sync/web" --paths src --specpath . tools/desktop.py

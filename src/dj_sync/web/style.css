@@ -297,6 +297,12 @@ a,
   padding: 4px 0;
   color: var(--muted);
 }
+.link[data-url] {
+  color: var(--brand);
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .link:hover {
   color: var(--brand);
   background: none;
@@ -385,11 +391,45 @@ label > .path,
 .path + .path {
   margin-top: 6px;
 }
+.playlist-folders {
+  margin-top: 24px;
+}
+.playlist-folders h2 {
+  margin: 0;
+}
+.playlist-folders p {
+  margin: 4px 0 12px;
+}
+.add-folder {
+  background: var(--tint);
+  color: var(--brand);
+  border-color: var(--brand);
+  padding: 7px 12px;
+  gap: 5px;
+}
+.add-folder:hover {
+  background: var(--brand);
+  color: var(--panel);
+}
+#folder-list {
+  display: grid;
+  gap: 10px;
+}
+#folder-list button {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  color: var(--muted);
+}
+#folder-list button:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
 .named {
   position: relative;
   display: flex;
   align-items: center;
-  margin-top: 7px;
+  flex: 1;
 }
 .named svg {
   position: absolute;
@@ -545,8 +585,21 @@ dialog p {
 .review {
   grid-template-columns: 126px minmax(0, 1fr) auto;
 }
-.review span {
+.review > span {
   color: var(--muted);
+}
+.review-folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: pre-wrap;
+}
+.review-folder + .review-folder {
+  margin-top: 6px;
+}
+.review-folder svg {
+  color: var(--pink);
+  flex: none;
 }
 .ok {
   color: var(--green);
@@ -672,7 +725,7 @@ dialog p {
   .review {
     grid-template-columns: 1fr auto;
   }
-  .review span {
+  .review > span {
     grid-column: 1/-1;
   }
   button.primary {

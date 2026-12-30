@@ -178,7 +178,7 @@ def parser() -> argparse.ArgumentParser:
     music_index.add_argument(
         "--confirm-folders",
         action="store_true",
-        help="Confirm the persistent IDs of the two configured playlist folders",
+        help="Confirm the persistent IDs of the configured playlist folders",
     )
     music_sub.add_parser("report", help="Compare mapped Spotify playlists with Music.app")
     music_apply = music_sub.add_parser(
@@ -340,6 +340,7 @@ def run_pipeline(
                     "details": [
                         {
                             "name": e["name"],
+                            "remote_name": e.get("remote_name"),
                             "status": e["status"],
                             "count": e.get("would_add", e.get("added_count", 0)),
                         }
@@ -979,6 +980,7 @@ def main(argv: list[str] | None = None) -> int:
                                     if k
                                     in (
                                         "name",
+                                        "remote_name",
                                         "status",
                                         "action",
                                         "would_add",
@@ -1054,7 +1056,7 @@ def main(argv: list[str] | None = None) -> int:
                     ]
                     save_json(config.data_dir / "playlist-discovery.json", review)
                     worksheet = config.data_dir / "playlist-mapping-worksheet.yaml"
-                    atomic_text(worksheet, mapping_worksheet(review))
+                    atomic_text(worksheet, mapping_worksheet(review, config.destinations))
                     print(json.dumps(review, indent=2, ensure_ascii=False))
                     print(f"Mapping worksheet: {worksheet.resolve()}", file=sys.stderr)
                     return 0

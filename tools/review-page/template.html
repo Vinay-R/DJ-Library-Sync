@@ -102,7 +102,7 @@ td .sub { color: var(--muted); }
       <option value="">On disk or not</option><option value="found">Already on your disk</option><option value="missing">Not on your disk</option>
     </select>
     <select id="group" aria-label="Folder">
-      <option value="">DJ and Vibes</option><option value="DJ">DJ only</option><option value="Vibes">Vibes only</option>
+      <option value="">All folders</option>
     </select>
   </div>
   <main id="main" class="list"></main>
@@ -319,6 +319,9 @@ td .sub { color: var(--muted); }
   for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", () => {
     tab = b.dataset.tab; shown = 40; try { localStorage.setItem("review-tab", tab); } catch (e) {} render();
   });
+  const folders = DATA.folders ?? new Set([...DATA.items, ...DATA.auto_resolved]
+    .flatMap((item) => item.playlists.map((label) => label.split(" / ")[0])));
+  for (const name of folders) $("group").append(el("option", { value: name }, name));
   for (const id of ["q", "kind", "group", "disk"]) $(id).addEventListener("input", () => { shown = 40; render(); });
   render();
 

@@ -20,6 +20,11 @@ def write_report(directory: Path, report: dict[str, Any]) -> Path:
         "# Spotify → TIDAL read-only matching report",
         "",
         f"Playlist: {escape(report['playlist']['name'])}",
+        *(
+            [f"Folder: {escape(report['playlist']['folder'])}"]
+            if report["playlist"].get("folder")
+            else []
+        ),
         "",
         f"Country: {report['country']} · Dry run · External writes: **0**",
         "",
@@ -122,7 +127,7 @@ def write_summary(directory: Path, summary: dict[str, Any]) -> Path:
         "",
         f"Row status counts: {escape(totals['row_counts'])}",
         "",
-        "| Playlist | Group | Status | Items | Matched | Needs review | New | Removed | Report |",
+        "| Playlist | Folder | Status | Items | Matched | Needs review | New | Removed | Report |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for entry in summary["playlists"]:
@@ -131,8 +136,9 @@ def write_summary(directory: Path, summary: dict[str, Any]) -> Path:
         name = entry.get("name") or entry["id"]
         if entry.get("renamed_from"):
             name = f"{name} (was {entry['renamed_from']})"
+        folder = entry.get("folder", entry["group"])
         lines.append(
-            f"| {escape(name)} | {entry['group']} | {entry['status']} | "
+            f"| {escape(name)} | {escape(folder)} | {entry['status']} | "
             f"{entry.get('items', '—')} | {counts.get('matched', '—')} | "
             f"{review if counts else '—'} | {entry.get('added_since_last', '—')} | "
             f"{entry.get('removed_since_last', '—')} | "
@@ -167,7 +173,9 @@ def _comment_safe(value: Any) -> str:
     return " ".join(str(value).split())
 
 
-def mapping_worksheet(review: list[dict[str, Any]]) -> str:
+def mapping_worksheet(
+    review: list[dict[str, Any]], destinations: dict[str, str] | None = None
+) -> str:
     """A commented YAML worksheet. It never guesses a group from a playlist name."""
 
     def line(entry: dict[str, Any], value: str) -> str:
@@ -182,9 +190,8 @@ def mapping_worksheet(review: list[dict[str, Any]]) -> str:
         "# DJ Library Sync - playlist mapping worksheet",
         "#",
         "# Spotify's API does not expose folders, so each playlist is assigned by hand.",
-        "# Every mapped playlist gets a TIDAL mirror and a Music.app playlist. The value only",
-        '# picks the TIDAL prefix ("DJ / name" or "Vibes / name") and configured folder.',
-        "# Not sure? Use DJ for everything you want on your USB sticks.",
+        "# Use the ID for the folder you want.",
+        *(f"#   {key} = {_comment_safe(name)}" for key, name in (destinations or {}).items()),
         '# Copy the lines you want, without the leading "#", under `playlists:` in config.yaml.',
         "# Leave every other playlist out. Keys may also be open.spotify.com links.",
         '# A blank "" value is rejected by config validation, so nothing is mapped by accident.',
@@ -286,7 +293,7 @@ def write_music_report(directory: Path, report: dict[str, Any]) -> Path:
         count = Counter(x["action"] for x in e["tracks"])
         d = e["destination"]
         lines.append(
-            f"| {escape(e['group'])} / {escape(e['name'])} | {escape(d['name'])} | {d['how']} | "
+            f"| {escape(e['folder'])} / {escape(e['name'])} | {escape(d['name'])} | {d['how']} | "
             f"{count.get('in_playlist', 0)} | {count.get('add_existing', 0)} | "
             f"{count.get('import_pending', 0)} | {count.get('download_pending', 0)} | "
             f"{len(e['local_only'])} |"

@@ -74,6 +74,7 @@ def load_mapped_plans(
         track_ids = list(report["plan"]["proposed_track_ids"])
         if not set(track_ids) <= matched:
             raise SyncError("A report plan lists IDs without a confident match; refusing.")
+        prefix = ledger.destinations[group]
         plans.append(
             {
                 "source_id": playlist_id,
@@ -81,7 +82,7 @@ def load_mapped_plans(
                 "group": group,
                 "snapshot_id": report["playlist"]["snapshot_id"],
                 "report_run_id": run_id,
-                "name": tidal_name(group, report["playlist"]["name"]),
+                "name": tidal_name(prefix, report["playlist"]["name"]),
                 "track_ids": plan_additions(track_ids, []),
                 "unresolved": sum(
                     1 for r in report["rows"] if r["match"]["status"] not in SETTLED_STATUSES
@@ -262,6 +263,9 @@ def sync_mapped_playlists(
             finally:
                 summary["post_requests"] = api.posts
             entry["post_requests"] = api.posts - posts_before
+            # Existing mirrors keep their verified remote title even after a folder rename.
+            if result["name"] != plan["name"]:
+                entry["remote_name"] = result["name"]
             if result["mode"] == "applied":
                 ledger.record_tidal_playlist(plan, result)
                 entry.update(
@@ -281,7 +285,10 @@ def sync_mapped_playlists(
                     },
                 )
             else:
-                entry.update(status="preview", **{k: v for k, v in result.items() if k != "mode"})
+                entry.update(
+                    status="preview",
+                    **{k: v for k, v in result.items() if k not in ("mode", "name")},
+                )
     finally:
         write_tidal_summary(directory / "reports", summary)
     return summary
@@ -301,6 +308,9 @@ def write_tidal_summary(directory: Path, summary: dict[str, Any]) -> Path:
     ]
     for e in summary["playlists"]:
         name = e["name"].replace("|", "\\|")
+        if e.get("remote_name"):
+            remote = e["remote_name"].replace("|", "\\|")
+            name += f" (on TIDAL as {remote})"
         if e.get("url"):
             name = f"[{name}]({e['url']})"
         lines.append(

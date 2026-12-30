@@ -1,4 +1,4 @@
-"""Place tracks into Music.app playlists inside the two confirmed managed folders.
+"""Place tracks into Music.app playlists inside the confirmed managed folders.
 
 Additive only: creates missing playlists inside the confirmed folder, adds library
 tracks by persistent ID, imports converted AIFFs. Never removes, renames, reorders or

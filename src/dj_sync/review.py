@@ -68,7 +68,7 @@ def review_items(ledger: Ledger, mappings: dict[str, str]) -> dict[str, Any]:
         if not latest:
             continue
         report = latest[2]
-        label = f"{group} / {report['playlist']['name']}"
+        label = f"{ledger.destinations[group]} / {report['playlist']['name']}"
         for row in report["rows"]:
             source = row["source"]
             if not source:
@@ -122,6 +122,7 @@ def review_items(ledger: Ledger, mappings: dict[str, str]) -> dict[str, Any]:
             entry["playlists"].append(label)
     return {
         "generated_at": time.time(),
+        "folders": list(ledger.destinations.values()),
         "items": list(items.values()),
         "auto_resolved": list(resolved.values()),
     }

@@ -7,8 +7,8 @@ z-scores, a weighted sum ranks the tracks, and the ranking is cut into five equa
 
 Stars live in Music.app's own rating (which rekordbox and the CDJs read). The user's stars
 always win: a rating the user set (in Music.app or on the energy page) is never replaced by
-a guess. A track in several playlists is rated against one "home" playlist: DJ before
-Vibes, then the smallest; choosing stars for a track on the page makes that playlist home.
+a guess. A track in several playlists is rated against one "home" playlist: prefer the first
+configured folder, then the smallest playlist. Choosing stars sets that playlist as home.
 """
 
 import json
@@ -22,7 +22,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from .config import DESTINATIONS
 from .db import Ledger
 from .errors import SyncError
 from .music_app import MusicApp
@@ -135,14 +134,14 @@ def playlist_scores(features: dict[str, dict[str, float]]) -> dict[str, float]:
 
 def _memberships(ledger: Ledger) -> list[tuple[str, str, str, str]]:
     """(music track id, playlist id, playlist name, group) for every managed playlist entry."""
-    marks = ",".join("?" * len(DESTINATIONS))
+    marks = ",".join("?" * len(ledger.destinations))
     return [
         (str(r[0]), str(r[1]), str(r[2]), str(r[3]))
         for r in ledger.connection.execute(
             f"""SELECT DISTINCT m.track_id, s.music_persistent_id, s.name, s.group_name
             FROM music_memberships m JOIN spotify_playlists s
             ON s.music_persistent_id=m.playlist_id WHERE s.group_name IN ({marks})""",
-            tuple(DESTINATIONS),
+            tuple(ledger.destinations),
         )
     ]
 
@@ -223,12 +222,12 @@ def plan(ledger: Ledger, live_ratings: dict[str, dict[str, Any]]) -> dict[str, A
         for r in c.execute("SELECT music_id, stars, home_playlist FROM energy_choices")
     }
     written = {str(r[0]): int(r[1]) for r in c.execute("SELECT music_id, stars FROM energy_writes")}
-    order = {g: i for i, g in enumerate(DESTINATIONS)}
+    order = {g: i for i, g in enumerate(ledger.destinations)}
     tracks: dict[str, dict[str, Any]] = {}
     for music_id in {m for m, _, _, _ in members}:
         homes = sorted(
             (p for p in playlists.values() if music_id in p["tracks"]),
-            key=lambda p: (order.get(p["group"], 9), len(p["tracks"]), p["name"]),
+            key=lambda p: (order[p["group"]], len(p["tracks"]), p["name"]),
         )
         choice = choices.get(music_id)
         home = choice["home"] if choice and choice.get("home") in playlists else homes[0]["id"]
@@ -357,8 +356,9 @@ def page_data(ledger: Ledger, live: dict[str, dict[str, Any]]) -> dict[str, Any]
             "spotify": f"https://open.spotify.com/track/{spotify[0]}" if spotify else None,
         }
     playlists = []
+    order = {group: i for i, group in enumerate(ledger.destinations)}
     for pid, pl in sorted(
-        p["playlists"].items(), key=lambda kv: (kv[1]["group"] != "DJ", kv[1]["name"].lower())
+        p["playlists"].items(), key=lambda kv: (order[kv[1]["group"]], kv[1]["name"].lower())
     ):
         scores = p["scores"].get(pid, {})
         rows = []
@@ -378,4 +378,8 @@ def page_data(ledger: Ledger, live: dict[str, dict[str, Any]]) -> dict[str, Any]
             )
         rows.sort(key=lambda r: (r["score"] is None, -(r["score"] or 0)))
         playlists.append({"id": pid, "name": pl["name"], "group": pl["group"], "tracks": rows})
-    return {"generated_at": time.time(), "playlists": playlists}
+    return {
+        "generated_at": time.time(),
+        "destinations": ledger.destinations,
+        "playlists": playlists,
+    }
